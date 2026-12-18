@@ -1,0 +1,10 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "paymentProofs",
+      "fieldPath": "image",
+      "indexes": []
+    }
+  ]
+}

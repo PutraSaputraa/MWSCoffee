@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 350" role="img" aria-labelledby="title">
+  <title id="title">MWS Coffee</title>
+  <g fill="#1D422B" transform="translate(45 8) scale(2.2)">
+    <path d="M75.1 3.2 84.7 12.9C72 23.9 58.4 41.2 58.8 54.2c.1 5 2.2 9 5.3 11.3C54.5 63 48 55.3 48.5 44.7 49.1 30 64.4 13.2 75.1 3.2Z"/>
+    <path d="M87.3 15.5C96.4 22.5 101.2 33 100.1 43.2c-.7 7.7-3.2 14.8-7.9 20.8-1.4-5-3.8-9.6-7.5-9.6-3.6 0-5.8 7.4-17.9 10.8-5-4.4-5.2-12.8-2.3-21.2 4-11 13.7-21.2 22.8-28.5Z"/>
+    <path d="M42.7 46.2c1.3 17.1 13.2 26.1 25.8 24.3 7.8-1.1 12-6.5 16.4-10.5 4 4.3 2.2 11-5 15.8 15.8-3.5 26.2-16.2 24.6-36.3 3.9 7.3 6.1 16.5 5.4 24.4-1.6 18.8-15.6 31-34.3 31-20.8 0-35.2-13.6-35.2-33.7 0-5.3.8-10.3 2.3-15Z"/>
+  </g>
+  <g text-anchor="middle" font-family="Arial, sans-serif">
+    <text x="210" y="274" fill="#1D422B" font-size="47" font-weight="800" letter-spacing="6">MWS COFFEE</text>
+    <text x="210" y="312" fill="#526B52" font-size="17" letter-spacing=".8">More than coffee. It’s a calling.</text>
+  </g>
+</svg>

@@ -1,0 +1,124 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.allowed == true;
+    }
+
+    function isGuest() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+
+    function boundedString(value, min, max) {
+      return value is string && value.size() >= min && value.size() <= max;
+    }
+
+    function validProduct(product) {
+      let fields = ['name', 'description', 'category', 'price', 'image', 'active', 'position'];
+      return product.keys().hasAll(fields) && product.keys().hasOnly(fields)
+        && boundedString(product.name, 2, 65)
+        && boundedString(product.description, 2, 200)
+        && product.category in ['coffee', 'non-coffee', 'pastry']
+        && product.price is int && product.price >= 1000 && product.price <= 10000000
+        && boundedString(product.image, 0, 1000)
+        && (product.image in ['', 'kopi-susu', 'americano', 'matcha', 'croissant']
+          || product.image.matches('https://[^ ]+'))
+        && product.active is bool
+        && product.position is int && product.position >= 0 && product.position <= 10000;
+    }
+
+    function validTransfer(transfer) {
+      let fields = ['bank', 'holder', 'accountNumber'];
+      return transfer is map && transfer.keys().hasAll(fields) && transfer.keys().hasOnly(fields)
+        && boundedString(transfer.bank, 2, 40)
+        && boundedString(transfer.holder, 2, 80)
+        && transfer.accountNumber is string && transfer.accountNumber.matches('[0-9]{5,30}');
+    }
+
+    function lineAmount(item) {
+      let product = get(/databases/$(database)/documents/products/$(item.productId)).data;
+      let count = item.quantity;
+      return item.size() == 4 && product.active == true && item.name == product.name
+        && item.unitPrice is int && item.unitPrice == product.price
+        && count is int && count >= 1 && count <= 20
+        ? product.price * count
+        : -2000000000;
+    }
+
+    function amountAt(items, index, count) {
+      return count > index ? lineAmount(items[index]) : 0;
+    }
+
+    function validItems(items, total) {
+      let count = items.size();
+      return items is list && count >= 1 && count <= 8
+        && total is int && total > 0
+        && total == amountAt(items, 0, count) + amountAt(items, 1, count)
+          + amountAt(items, 2, count) + amountAt(items, 3, count)
+          + amountAt(items, 4, count) + amountAt(items, 5, count)
+          + amountAt(items, 6, count) + amountAt(items, 7, count);
+    }
+
+    function validOrder(id, order) {
+      return order.size() == 10
+        && id.matches('[A-Za-z0-9]{20}')
+        && order.ownerUid == request.auth.uid
+        && boundedString(order.customerName, 2, 80)
+        && order.phone is string && order.phone.matches('08[1-9][0-9]{7,10}')
+        && order.status == 'pending' && order.rejectionReason == ''
+        && order.createdAt == request.time && order.updatedAt == request.time
+        && order.transfer == get(/databases/$(database)/documents/settings/checkout).data
+        && validItems(order.items, order.total)
+        && getAfter(/databases/$(database)/documents/paymentProofs/$(id)).data.ownerUid == request.auth.uid;
+    }
+
+    function validProof(id, proof) {
+      let order = getAfter(/databases/$(database)/documents/orders/$(id)).data;
+      return proof.size() == 2
+        && proof.ownerUid == request.auth.uid && order.ownerUid == request.auth.uid
+        && order.createdAt == request.time
+        && proof.image is bytes && proof.image.size() > 0 && proof.image.size() <= 550000;
+    }
+
+    function validStatusChange(before, after) {
+      return after.diff(before).affectedKeys().hasOnly(['status', 'rejectionReason', 'updatedAt'])
+        && after.updatedAt == request.time
+        && ((before.status == 'pending' && after.status in ['preparing', 'rejected'])
+          || (before.status == 'preparing' && after.status == 'ready')
+          || (before.status == 'ready' && after.status == 'completed'))
+        && (after.status == 'rejected'
+          ? boundedString(after.rejectionReason, 2, 200)
+          : after.rejectionReason == '');
+    }
+
+    match /products/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin() && validProduct(request.resource.data);
+    }
+
+    match /settings/checkout {
+      allow get: if true;
+      allow create, update: if isAdmin() && validTransfer(request.resource.data);
+    }
+
+    match /admins/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+    }
+
+    match /orders/{id} {
+      allow create: if isGuest() && validOrder(id, request.resource.data);
+      allow get: if (request.auth != null && resource.data.ownerUid == request.auth.uid) || isAdmin();
+      allow list: if isAdmin();
+      allow update: if isAdmin() && validStatusChange(resource.data, request.resource.data);
+    }
+
+    match /paymentProofs/{id} {
+      allow create: if isGuest() && validProof(id, request.resource.data);
+      allow get: if isAdmin();
+    }
+  }
+}

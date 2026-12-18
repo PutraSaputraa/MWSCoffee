@@ -1,0 +1,60 @@
+# MWS Coffee
+
+Website profil dan pemesanan kafe. Pengunjung memilih menu, mengisi nama serta nomor HP, transfer ke rekening kafe, lalu mengunggah foto bukti. Setelah pesanan tersimpan, nota muncul di layar dan dapat diunduh sebagai PDF.
+
+## Jalankan secara lokal
+
+Gunakan Node.js 20 mulai versi 20.19, atau Node.js 22.12 ke atas.
+
+    npm ci
+    npm run dev
+
+Vite menampilkan alamat situs lokal. Panel admin ada di rute /admin. Aplikasi memakai proyek Firebase **mwscoffee-8271f** secara bawaan.
+
+    npm run build
+    npm run preview
+
+## Deploy di Netlify
+
+Hubungkan repo GitHub MWSCoffee ke Netlify dan pilih branch `main`. File `netlify.toml` sudah mengatur perintah build, folder `dist`, dan rute React untuk halaman admin serta nota.
+
+## Pengaturan admin
+
+1. Buka **Masuk admin** dari footer. Untuk akun baru, isi email, klik **Atur kata sandi**, lalu ikuti tautan yang dikirim Firebase.
+2. Buka **Rekening transfer** dan simpan rekening yang akan menerima pembayaran. Checkout menunggu pengaturan ini sebelum menampilkan instruksi transfer.
+3. Buka **Menu** untuk menambah produk, mengubah nama, harga, foto, kategori, atau urutan tampil. Tekan **Nonaktifkan** saat produk habis. Produk akan hilang dari daftar pembeli dan tidak bisa dipesan selama dinonaktifkan.
+4. Buka **Pesanan**, lihat foto bukti, dan cocokkan nominal serta dana yang masuk. Setelah cocok, tekan **Dana sudah masuk**, lalu **Tandai siap diambil** ketika pesanan selesai. Cocokkan kode nota atau nomor HP sebelum menandai pesanan sudah diserahkan.
+
+Empat produk awal disediakan sebagai contoh. Admin dapat memilih foto bawaan atau menyimpan URL HTTPS foto per produk. Untuk menambah staf, buat akun Email/Password di Firebase Authentication dan tambahkan dokumen `admins/{uid}` di Firestore dengan field Boolean `allowed` bernilai `true`. Hanya operator proyek Firebase yang dapat memberikan akses admin.
+
+## Firebase
+
+- Authentication memakai Anonymous untuk sesi pembeli serta Email/Password untuk admin.
+- Firestore Rules memvalidasi status dan total berdasarkan harga produk aktif. Data pesanan hanya dapat dibaca oleh pemilik sesi atau admin. Foto bukti hanya dapat dibaca admin dan disimpan dalam dokumen terpisah sebagai gambar JPEG terkompresi.
+- Saat mengubah aturan atau indeks, tinjau perubahan sebelum menerbitkannya ke proyek.
+
+      npx firebase-tools@latest deploy --only "firestore:rules,firestore:indexes" --project mwscoffee-8271f
+
+Untuk pengujian dengan data terpisah, jalankan Authentication dan Firestore Emulator dalam proyek demo. Dengan Java 21 sampai 24, gunakan Firebase CLI 15.0.0. Di terminal pertama jalankan emulator.
+
+    npx firebase-tools@15.0.0 emulators:start --project demo-mwscoffee --only "auth,firestore"
+
+Di terminal PowerShell kedua jalankan Vite dengan mode emulator. Buat akun admin demo dan dokumen izinnya menggunakan data emulator sebelum mengisi rekening dan menu contoh.
+
+    $env:VITE_USE_EMULATORS = 'true'
+    npm run dev
+
+## Ganti foto dan logo
+
+Foto sementara memakai foto Pexels. Ganti file WebP berikut satu per satu sambil mempertahankan nama file, atau ubah URL foto produk di panel admin. [Lisensi Pexels](https://www.pexels.com/license/)
+
+- `public/images/coffee-hero.webp` untuk foto beranda. [Foto asli](https://www.pexels.com/photo/moody-glass-of-coffee-in-dramatic-sunlight-37462647/)
+- `public/images/cafe-interior.webp` untuk foto profil kafe. [Foto asli](https://www.pexels.com/photo/a-large-window-with-plants-and-a-table-15138577/)
+- `public/images/kopi-susu.webp` untuk Kopi Susu MWS. [Foto asli](https://www.pexels.com/photo/iced-coffee-in-a-glass-17072608/)
+- `public/images/americano.webp` untuk Iced Americano. [Foto asli](https://www.pexels.com/photo/refreshing-iced-black-coffee-in-a-white-mug-30290758/)
+- `public/images/matcha.webp` untuk Matcha Latte. [Foto asli](https://www.pexels.com/photo/a-glass-of-matcha-latte-8004562/)
+- `public/images/croissant.webp` untuk Butter Croissant. [Foto asli](https://www.pexels.com/photo/delicious-croissant-and-latte-on-cafe-table-32118340/)
+
+Logo digambar ulang sebagai vektor berdasarkan logo yang disediakan. `public/images/mws-logo.svg` menampilkan logo lengkap. `public/images/mws-mark.svg` dipakai pada navigasi dan favicon.
+
+Susunan profil dan navigasi mengambil inspirasi dari [Yayasan Al-Maghfirah](https://almaghfirah.or.id/).
