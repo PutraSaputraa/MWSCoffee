@@ -6,6 +6,8 @@ Website profil dan pemesanan kafe. Pengunjung memilih menu, mengisi nama serta n
 
 Gunakan Node.js 20 mulai versi 20.19, atau Node.js 22.12 ke atas.
 
+Salin `.env.example` ke `.env.local` dan isi `VITE_FIREBASE_API_KEY` dengan kunci web dari proyek Firebase. Kunci web perlu mengizinkan origin yang digunakan untuk menjalankan Vite.
+
     npm ci
     npm run dev
 
@@ -18,9 +20,11 @@ Vite menampilkan alamat situs lokal. Panel admin ada di rute /admin. Aplikasi me
 
 Hubungkan repo GitHub MWSCoffee ke Netlify dan pilih branch `main`. File `netlify.toml` sudah mengatur perintah build, folder `dist`, dan rute React untuk halaman admin serta nota.
 
+Atur `VITE_FIREBASE_API_KEY` sebagai variabel build di Netlify. Kunci web ikut dikirim ke browser, sehingga batas penggunaan kunci dikelola di Google Cloud dan akses data diatur oleh Firestore Rules.
+
 ## Pengaturan admin
 
-1. Buka **Masuk admin** dari footer. Untuk akun baru, isi email, klik **Atur kata sandi**, lalu ikuti tautan yang dikirim Firebase.
+1. Buka **Masuk admin** dari footer dan masuk dengan username `MWSCoffee` atau email akun admin. Untuk pengaturan kata sandi lewat email, isi email admin, klik **Atur kata sandi**, lalu ikuti tautan yang dikirim Firebase.
 2. Buka **Rekening transfer** dan simpan rekening yang akan menerima pembayaran. Checkout menunggu pengaturan ini sebelum menampilkan instruksi transfer.
 3. Buka **Menu** untuk menambah produk, mengubah nama, harga, foto, kategori, atau urutan tampil. Tekan **Nonaktifkan** saat produk habis. Produk akan hilang dari daftar pembeli dan tidak bisa dipesan selama dinonaktifkan.
 4. Buka **Pesanan**, lihat foto bukti, dan cocokkan nominal serta dana yang masuk. Setelah cocok, tekan **Dana sudah masuk**, lalu **Tandai siap diambil** ketika pesanan selesai. Cocokkan kode nota atau nomor HP sebelum menandai pesanan sudah diserahkan.

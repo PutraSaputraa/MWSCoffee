@@ -4,7 +4,7 @@ import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore'
 
 // Firebase web configuration identifies the project. Access is governed by firestore.rules.
 const liveConfig = {
-  apiKey: 'AIzaSyBxJee1gkXqxX7zQ3liW9wTEX1R6OvvTJ0',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: 'mwscoffee-8271f.firebaseapp.com',
   projectId: 'mwscoffee-8271f',
   storageBucket: 'mwscoffee-8271f.firebasestorage.app',

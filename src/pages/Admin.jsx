@@ -15,8 +15,11 @@ const tabs = [
   { id: 'bank', label: 'Rekening transfer', icon: Landmark },
 ]
 
+const adminUsername = 'mwscoffee'
+const adminUsernameEmail = 'mwscoffee@mwscoffee-8271f.firebaseapp.com'
+
 function Login({ auth }) {
-  const [email, setEmail] = useState('')
+  const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -28,11 +31,13 @@ function Login({ auth }) {
     setError('')
     setMessage('')
     try {
-      await signInWithEmailAndPassword(auth, email.trim(), password)
+      const entered = identifier.trim()
+      const email = entered.toLowerCase() === adminUsername ? adminUsernameEmail : entered
+      await signInWithEmailAndPassword(auth, email, password)
     } catch (problem) {
       setError(problem.code === 'auth/network-request-failed'
         ? 'Koneksi ke Firebase terputus. Coba lagi.'
-        : 'Email atau kata sandi tidak cocok.')
+        : 'Username, email, atau kata sandi tidak cocok.')
     } finally {
       setBusy(false)
     }
@@ -40,14 +45,15 @@ function Login({ auth }) {
 
   async function resetPassword() {
     setMessage('')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    const email = identifier.trim()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setError('Isi alamat email admin terlebih dahulu.')
       return
     }
     setError('')
     setBusy(true)
     try {
-      await sendPasswordResetEmail(auth, email.trim())
+      await sendPasswordResetEmail(auth, email)
       setMessage('Jika email terdaftar, tautan pengaturan kata sandi akan dikirim ke email tersebut.')
     } catch {
       setError('Tautan belum bisa dikirim. Coba lagi beberapa saat.')
@@ -63,8 +69,8 @@ function Login({ auth }) {
         <h1>Masuk admin</h1>
         <p>Kelola pesanan, menu, dan rekening MWS Coffee.</p>
         <form className="form-stack" onSubmit={login}>
-          <label className="field">Email
-            <input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required />
+          <label className="field">Username atau email
+            <input type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} value={identifier} onChange={(event) => setIdentifier(event.target.value)} required />
           </label>
           <label className="field">Kata sandi
             <input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
@@ -192,7 +198,7 @@ export default function Admin() {
         <main className="shell admin-main">
           <div className="admin-heading">
             <div><p className="overline section-overline"><span /> MWS COFFEE</p><h1>Panel admin</h1></div>
-            <span className="admin-user">{session.user.email}</span>
+            <span className="admin-user">{session.user.displayName || session.user.email}</span>
           </div>
           <nav className="admin-tabs" aria-label="Panel admin">
             {tabs.map(({ id, label, icon: Icon }) => (
