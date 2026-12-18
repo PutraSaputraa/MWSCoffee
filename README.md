@@ -25,6 +25,8 @@ Hubungkan repo GitHub MWSCoffee ke Netlify dan pilih branch `main`. File `netlif
 3. Buka **Menu** untuk menambah produk, mengubah nama, harga, foto, kategori, atau urutan tampil. Tekan **Nonaktifkan** saat produk habis. Produk akan hilang dari daftar pembeli dan tidak bisa dipesan selama dinonaktifkan.
 4. Buka **Pesanan**, lihat foto bukti, dan cocokkan nominal serta dana yang masuk. Setelah cocok, tekan **Dana sudah masuk**, lalu **Tandai siap diambil** ketika pesanan selesai. Cocokkan kode nota atau nomor HP sebelum menandai pesanan sudah diserahkan.
 
+Untuk rekening BSI Saputra yang disiapkan, checkout juga menampilkan **QR demo** berformat WebP yang membuka YouTube saat dipindai.
+
 Empat produk awal disediakan sebagai contoh. Admin dapat memilih foto bawaan atau menyimpan URL HTTPS foto per produk. Untuk menambah staf, buat akun Email/Password di Firebase Authentication dan tambahkan dokumen `admins/{uid}` di Firestore dengan field Boolean `allowed` bernilai `true`. Hanya operator proyek Firebase yang dapat memberikan akses admin.
 
 ## Firebase

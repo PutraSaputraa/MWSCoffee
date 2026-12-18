@@ -315,6 +315,10 @@ input[type='checkbox'] { accent-color: var(--green); width: 17px; height: 17px; 
 .transfer-number { gap: 10px; }
 .transfer-number strong { overflow-wrap: anywhere; font-size: 1.13rem; }
 .transfer-box p { color: #4c5e4e; line-height: 1.5; font-size: .8rem; }
+.demo-qr { display: flex; align-items: center; gap: 13px; color: var(--ink); }
+.demo-qr img { flex-shrink: 0; padding: 10px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.demo-qr figcaption { display: grid; gap: 4px; font-size: .86rem; }
+.demo-qr figcaption span { color: var(--muted); line-height: 1.5; }
 .file-input { display: flex; align-items: center; gap: 8px; }
 .file-input input { padding: 6px !important; border-style: dashed !important; }
 .file-input input::file-selector-button { padding: 6px 10px; margin-right: 9px; color: var(--green); border: 0; border-radius: 4px; background: #e7ece1; cursor: pointer; }

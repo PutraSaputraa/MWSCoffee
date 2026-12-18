@@ -27,6 +27,9 @@ export default function Checkout({ items, onQuantity, onClose, onComplete, payme
   const detailsRef = useRef(null)
   const currentTransfer = paymentConfig.value
   const transfer = payment?.transfer ?? currentTransfer
+  const showDemoQr = transfer?.bank.toUpperCase() === 'BSI'
+    && transfer.holder.toLowerCase() === 'saputra'
+    && transfer.accountNumber === '7320585036'
   const total = orderTotal(payment?.items ?? items)
   const hasItems = items.length > 0
   const termsChanged = payment !== null && (
@@ -178,6 +181,16 @@ export default function Checkout({ items, onQuantity, onClose, onComplete, payme
                 </>
               ) : <p>Rekening pembayaran belum tersedia.</p>}
             </div>
+
+            {showDemoQr && (
+              <figure className="demo-qr">
+                <img src="/images/qr-pembayaran-demo.webp" width="112" height="112" alt="Kode QR demo" />
+                <figcaption>
+                  <strong>QR demo</strong>
+                  <span>Membuka YouTube saat dipindai.</span>
+                </figcaption>
+              </figure>
+            )}
 
             <label className="field">Bukti transfer
               <span className="file-input">
