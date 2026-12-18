@@ -1,7 +1,7 @@
 import { signInAnonymously } from 'firebase/auth'
 import {
   Bytes, collection, doc, getDocFromServer, limit, onSnapshot, orderBy, query,
-  runTransaction, serverTimestamp, setDoc, updateDoc, writeBatch,
+  runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore'
 import { adminConnection, shop } from './firebase.js'
 import { sampleProducts } from './catalog.js'
@@ -38,6 +38,12 @@ export function watchOrders(count, onChange, onError) {
   const { db } = adminConnection()
   const orders = query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(count))
   return onSnapshot(orders, (snapshot) => onChange(snapshot.docs.map(asOrder)), onError)
+}
+
+export function watchOrdersToday(start, end, onChange, onError) {
+  const { db } = adminConnection()
+  const today = query(collection(db, 'orders'), where('createdAt', '>=', start), where('createdAt', '<', end))
+  return onSnapshot(today, (snapshot) => onChange(snapshot.docs.map((document) => document.data().status)), onError)
 }
 
 let guestSignIn
@@ -118,15 +124,73 @@ export function updateTransfer(transfer) {
   return setDoc(doc(db, 'settings', 'checkout'), transfer)
 }
 
-export async function saveProduct(product, previous) {
+export async function saveProduct(product, previous, photo) {
   const { db } = adminConnection()
-  if (!previous) return setDoc(doc(collection(db, 'products')), product)
+  const ref = previous ? doc(db, 'products', previous.id) : doc(collection(db, 'products'))
+  const photoRef = doc(db, 'productPhotos', ref.id)
+  const batch = writeBatch(db)
+  let next = product
 
-  const changes = Object.fromEntries(Object.entries(product)
+  if (photo) {
+    const revision = doc(collection(db, 'productPhotos')).id
+    const image = Bytes.fromUint8Array(new Uint8Array(await photo.arrayBuffer()))
+    batch.set(photoRef, { image, revision })
+    next = { ...product, image: `upload:${ref.id}:${revision}` }
+  } else if (previous?.image.startsWith('upload:') && product.image !== previous.image) {
+    batch.delete(photoRef)
+  }
+
+  if (!previous) {
+    batch.set(ref, next)
+    return batch.commit()
+  }
+
+  const changes = Object.fromEntries(Object.entries(next)
     .filter(([field, value]) => value !== previous[field]))
   if (Object.keys(changes).length > 0) {
-    await updateDoc(doc(db, 'products', previous.id), changes)
+    batch.update(ref, changes)
+    await batch.commit()
   }
+}
+
+const photos = new Map()
+
+export function fetchProductPhoto(id, revision) {
+  const key = `${id}:${revision}`
+  if (photos.has(key)) return photos.get(key)
+  const request = getDocFromServer(doc(shop.db, 'productPhotos', id))
+    .then((snapshot) => {
+      const data = snapshot.data()
+      if (data?.revision !== revision) throw new Error('Foto ini sudah diganti.')
+      return new Blob([data.image.toUint8Array()], { type: 'image/webp' })
+    })
+    .catch((error) => {
+      photos.delete(key)
+      throw error
+    })
+  if (photos.size >= 24) photos.delete(photos.keys().next().value)
+  photos.set(key, request)
+  return request
+}
+
+export function watchPaymentQr(onChange, onError, staff = false) {
+  const { db } = staff ? adminConnection() : shop
+  return onSnapshot(doc(db, 'settings', 'paymentQr'), (snapshot) => {
+    const data = snapshot.data()
+    onChange(data ? { ...data, image: new Blob([data.image.toUint8Array()], { type: 'image/webp' }) } : null)
+  }, onError)
+}
+
+export async function savePaymentQr({ image, merchant }, transfer) {
+  const { db } = adminConnection()
+  const payload = Bytes.fromUint8Array(new Uint8Array(await image.arrayBuffer()))
+  const revision = doc(collection(db, 'settings')).id
+  return setDoc(doc(db, 'settings', 'paymentQr'), { image: payload, merchant, transfer, revision, enabled: true })
+}
+
+export function setPaymentQrEnabled(enabled) {
+  const { db } = adminConnection()
+  return updateDoc(doc(db, 'settings', 'paymentQr'), { enabled })
 }
 
 export function setProductActive(id, active) {

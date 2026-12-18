@@ -2,7 +2,10 @@ const MAX_SOURCE_SIZE = 12 * 1024 * 1024
 const TARGET_SIZE = 500000
 const formats = ['image/jpeg', 'image/png', 'image/webp']
 
-function loadImage(file) {
+export function loadUploadImage(file) {
+  if (!formats.includes(file.type)) throw new Error('Pilih gambar JPG, PNG, atau WebP.')
+  if (file.size > MAX_SOURCE_SIZE) throw new Error('Ukuran gambar maksimal 12 MB.')
+
   return new Promise((resolve, reject) => {
     const href = URL.createObjectURL(file)
     const image = new Image()
@@ -19,10 +22,7 @@ function loadImage(file) {
 }
 
 export async function prepareProof(file) {
-  if (!formats.includes(file.type)) throw new Error('Pilih gambar JPG, PNG, atau WebP.')
-  if (file.size > MAX_SOURCE_SIZE) throw new Error('Ukuran gambar maksimal 12 MB.')
-
-  const image = await loadImage(file)
+  const image = await loadUploadImage(file)
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Peramban tidak dapat menyiapkan gambar.')

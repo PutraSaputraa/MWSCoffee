@@ -17,7 +17,7 @@ service cloud.firestore {
       return value is string && value.size() >= min && value.size() <= max;
     }
 
-    function validProduct(product) {
+    function validProduct(id, product) {
       let fields = ['name', 'description', 'category', 'price', 'image', 'active', 'position'];
       return product.keys().hasAll(fields) && product.keys().hasOnly(fields)
         && boundedString(product.name, 2, 65)
@@ -26,7 +26,9 @@ service cloud.firestore {
         && product.price is int && product.price >= 1000 && product.price <= 10000000
         && boundedString(product.image, 0, 1000)
         && (product.image in ['', 'kopi-susu', 'americano', 'matcha', 'croissant']
-          || product.image.matches('https://[^ ]+'))
+          || product.image.matches('https://[^ ]+')
+          || (product.image.matches('upload:' + id + ':[A-Za-z0-9]{20}')
+            && product.image == 'upload:' + id + ':' + getAfter(/databases/$(database)/documents/productPhotos/$(id)).data.revision))
         && product.active is bool
         && product.position is int && product.position >= 0 && product.position <= 10000;
     }
@@ -97,12 +99,40 @@ service cloud.firestore {
 
     match /products/{id} {
       allow read: if true;
-      allow create, update: if isAdmin() && validProduct(request.resource.data);
+      allow create, update: if isAdmin() && validProduct(id, request.resource.data);
+    }
+
+    match /productPhotos/{id} {
+      allow get: if true;
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['image', 'revision'])
+        && request.resource.data.image is bytes
+        && request.resource.data.image.size() > 0
+        && request.resource.data.image.size() <= 180000
+        && request.resource.data.revision is string
+        && request.resource.data.revision.matches('[A-Za-z0-9]{20}');
+      allow delete: if isAdmin();
     }
 
     match /settings/checkout {
       allow get: if true;
       allow create, update: if isAdmin() && validTransfer(request.resource.data);
+    }
+
+    match /settings/paymentQr {
+      allow get: if true;
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['image', 'merchant', 'transfer', 'revision', 'enabled'])
+        && request.resource.data.image is bytes
+        && request.resource.data.image.size() > 0
+        && request.resource.data.image.size() <= 180000
+        && boundedString(request.resource.data.merchant, 1, 40)
+        && validTransfer(request.resource.data.transfer)
+        && request.resource.data.revision is string
+        && request.resource.data.revision.matches('[A-Za-z0-9]{20}')
+        && request.resource.data.enabled is bool
+        && (request.resource.data.enabled == false
+          || request.resource.data.transfer == get(/databases/$(database)/documents/settings/checkout).data);
     }
 
     match /admins/{uid} {

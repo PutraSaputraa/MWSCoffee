@@ -1,13 +1,62 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, ArrowUpRight, CheckCircle2, ClipboardList, Search } from 'lucide-react'
 import Dialog from './Dialog.jsx'
 import Status from './Status.jsx'
 import {
   formatDate, formatMoney, nationalPhone, orderCode, statusLabels,
 } from '../data/format.js'
-import { changeOrderStatus, fetchProof, watchOrders } from '../data/store.js'
+import { changeOrderStatus, fetchProof, watchOrders, watchOrdersToday } from '../data/store.js'
 
 const pageSize = 30
+const summaryTypes = [
+  ['all', 'Total pesanan'],
+  ['pending', 'Menunggu verifikasi'],
+  ['preparing', 'Sedang diracik'],
+  ['ready', 'Siap diambil'],
+  ['completed', 'Sudah diambil'],
+]
+const jakartaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' })
+
+function TodaySummary() {
+  const [summary, setSummary] = useState(null)
+  const [error, setError] = useState(false)
+
+  useEffect(() => {
+    let stop = () => {}
+    let timer
+    function subscribe() {
+      stop()
+      const parts = Object.fromEntries(jakartaDate.formatToParts(new Date()).map(({ type, value }) => [type, value]))
+      const start = new Date(`${parts.year}-${parts.month}-${parts.day}T00:00:00+07:00`)
+      const end = new Date(start.getTime() + 86400000)
+      stop = watchOrdersToday(start, end, (statuses) => {
+        const counts = Object.fromEntries(summaryTypes.map(([id]) => [id, 0]))
+        counts.all = statuses.length
+        statuses.forEach((status) => { if (status !== 'all' && status in counts) counts[status] += 1 })
+        setSummary(counts)
+        setError(false)
+      }, () => setError(true))
+      timer = window.setTimeout(subscribe, end.getTime() - Date.now() + 100)
+    }
+    subscribe()
+    return () => { stop(); window.clearTimeout(timer) }
+  }, [])
+
+  return (
+    <section className="today-summary" aria-labelledby="today-title">
+      <div className="today-heading"><h2 id="today-title">Hari ini</h2><span>WIB</span></div>
+      {error ? <p className="notice" role="status">Ringkasan hari ini belum bisa dimuat.</p> : (
+        <dl className="order-metrics" aria-busy={summary === null}>
+          {summaryTypes.map(([id, label]) => (
+            <div key={id} className={id === 'pending' ? 'metric-attention' : undefined}>
+              <dt>{label}</dt><dd>{summary?.[id] ?? <span className="skeleton metric-skeleton" />}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
+  )
+}
 
 function useProof(id) {
   const [state, setState] = useState({ status: 'loading', url: '' })
@@ -47,8 +96,11 @@ function OrderDetails({ order, onClose }) {
   const [pickup, setPickup] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const lock = useRef(false)
 
   async function advance(status) {
+    if (lock.current) return
+    lock.current = true
     setBusy(true)
     setError('')
     try {
@@ -61,18 +113,20 @@ function OrderDetails({ order, onClose }) {
         ? 'Status belum tersimpan. Periksa koneksi dan coba kembali.'
         : problem.message)
     } finally {
+      lock.current = false
       setBusy(false)
     }
   }
 
   return (
-    <Dialog title={orderCode(order.id)} onClose={onClose} busy={busy} drawer>
+    <Dialog title={orderCode(order.id)} onClose={onClose} busy={busy} drawer className="order-drawer">
       <div className="dialog-body form-stack order-details">
         <div className="order-detail-header"><Status value={order.status} /><time>{formatDate(order.createdAt)}</time></div>
-        <dl className="receipt-data">
+        <dl className="order-data">
           <div><dt>Nama pemesan</dt><dd>{order.customerName}</dd></div>
           <div><dt>Nomor HP</dt><dd>{order.phone}</dd></div>
         </dl>
+        <h3>Item pesanan</h3>
         <ul className="receipt-items">
           {order.items.map((item, index) => (
             <li key={`${item.productId}-${index}`}><span>{item.quantity} × {item.name}</span><span>{formatMoney(item.unitPrice * item.quantity)}</span></li>
@@ -91,7 +145,11 @@ function OrderDetails({ order, onClose }) {
           </div>
           {proof.status === 'loading' && <p role="status">Memuat bukti…</p>}
           {(proof.status === 'error' || proof.status === 'missing' || proofError) && <p className="notice notice-error" role="alert">Bukti transfer belum bisa dibuka.</p>}
-          {proof.url && !proofError && <img className="proof-photo" src={proof.url} alt="Bukti transfer yang diunggah pemesan" onLoad={() => setProofLoaded(true)} onError={() => setProofError(true)} />}
+          {proof.url && !proofError && (
+            <a href={proof.url} target="_blank" rel="noreferrer" aria-label="Perbesar bukti transfer">
+              <img className="proof-photo" src={proof.url} alt="Bukti transfer yang diunggah pemesan" onLoad={() => setProofLoaded(true)} onError={() => setProofError(true)} />
+            </a>
+          )}
         </div>
         {order.status === 'pending' && !rejecting && <p className="notice">Cocokkan nominal dan dana yang benar-benar masuk sebelum mulai meracik.</p>}
         {order.status === 'pending' && rejecting && (
@@ -151,11 +209,13 @@ export default function AdminOrders() {
       || orderCode(order.id).toLowerCase().includes(needle)
       || (phone.length >= 3 && order.phone.includes(phone))
     return matchesStatus && matchesText
-  })
+  }).sort((first, second) => Number(second.status === 'pending') - Number(first.status === 'pending'))
   const detail = orders?.find((order) => order.id === selected)
 
   return (
-    <section className="admin-panel" aria-labelledby="orders-title">
+    <div className="orders-view">
+    <TodaySummary />
+    <section className="admin-surface admin-panel" aria-labelledby="orders-title">
       <div className="panel-heading">
         <div><h2 id="orders-title">Pesanan masuk</h2><p>Cek bukti dan perbarui status sampai pesanan diserahkan.</p></div>
       </div>
@@ -170,32 +230,36 @@ export default function AdminOrders() {
         </select>
       </div>
       {error && <p className="notice notice-error" role="alert">{error}</p>}
-      {!orders && !error && <p className="panel-status" role="status">Memuat pesanan…</p>}
+      {!orders && !error && <div className="table-skeleton" role="status" aria-label="Memuat pesanan"><div className="skeleton" /><div className="skeleton" /></div>}
       {visible?.length === 0 && (
         <div className="empty-panel">
-          <span className="empty-icon"><ClipboardList size={25} /></span>
+          <ClipboardList size={27} strokeWidth={1.55} />
           <h3>{orders.length ? 'Pesanan tidak ditemukan' : 'Belum ada pesanan'}</h3>
           <p>{orders.length ? 'Ubah pencarian atau filter status.' : 'Pesanan baru akan muncul di sini.'}</p>
         </div>
       )}
       {visible?.length > 0 && (
-        <ul className="admin-orders">
-          {visible.map((order) => (
-            <li key={order.id}>
-              <button type="button" className="admin-order" onClick={() => setSelected(order.id)}>
-                <span className="admin-order-main"><strong>{order.customerName}</strong><span>{orderCode(order.id)} · {formatDate(order.createdAt)}</span></span>
-                <Status value={order.status} />
-                <strong className="admin-order-total">{formatMoney(order.total)}</strong>
-                <ArrowRight className="admin-order-arrow" size={18} />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <table className="admin-table orders-table">
+          <thead><tr><th scope="col">Kode pesanan</th><th scope="col">Pelanggan</th><th scope="col">Waktu</th><th scope="col">Total</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Aksi</span></th></tr></thead>
+          <tbody>
+            {visible.map((order) => (
+              <tr key={order.id} className={order.status === 'pending' ? 'requires-review' : undefined}>
+                <td className="order-table-code">{orderCode(order.id)}</td>
+                <td className="order-table-customer"><strong>{order.customerName}</strong></td>
+                <td className="order-table-date">{formatDate(order.createdAt)}</td>
+                <td className="order-table-total"><strong>{formatMoney(order.total)}</strong></td>
+                <td className="order-table-status"><Status value={order.status} /></td>
+                <td className="order-table-action"><button type="button" className="text-link" aria-label={`Lihat pesanan ${orderCode(order.id)}`} onClick={() => setSelected(order.id)}>Lihat <ArrowRight size={16} /></button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
       {orders?.length === perPage && (
         <button className="button button-outline more-orders" type="button" onClick={() => setPerPage(perPage + pageSize)}>Muat pesanan sebelumnya</button>
       )}
       {detail && <OrderDetails key={detail.id} order={detail} onClose={() => setSelected(null)} />}
     </section>
+    </div>
   )
 }

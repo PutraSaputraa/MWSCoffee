@@ -1,155 +1,168 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import {
-  ArrowDown, ArrowRight, ArrowUpRight, Coffee, Layers3, Landmark, Menu, Plus,
-  ReceiptText, ShoppingBag, Store, X,
-} from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { ArrowDown, ArrowRight, ArrowUpRight, Check, Menu, Plus, ShoppingBag } from 'lucide-react'
 import Brand from '../components/Brand.jsx'
-import Checkout from '../components/Checkout.jsx'
-import { categories, categoryLabel, productPhoto } from '../data/catalog.js'
-import { formatMoney, MAX_LINES, MAX_QUANTITY, readLocal, writeLocal } from '../data/format.js'
-import { watchProducts, watchTransfer } from '../data/store.js'
-import { downloadReceipt } from '../data/receipt.js'
+import CartDrawer from '../components/CartDrawer.jsx'
+import Dialog from '../components/Dialog.jsx'
+import { useOrdering } from '../components/OrderingLayout.jsx'
+import ProductImage from '../components/ProductImage.jsx'
+import Quantity from '../components/Quantity.jsx'
+import { categories, categoryLabel } from '../data/catalog.js'
+import { formatMoney, MAX_LINES } from '../data/format.js'
 
-const cartKey = 'mwscoffee-cart'
-const lastOrderKey = 'mwscoffee-last-order'
-const navItems = [
-  { href: '#beranda', label: 'Beranda' },
-  { href: '#menu', label: 'Menu' },
-  { href: '#tentang', label: 'Tentang kami' },
-  { href: '#cara-pesan', label: 'Cara pesan' },
+const navigation = [
+  { id: 'beranda', label: 'Beranda' },
+  { id: 'menu', label: 'Menu' },
+  { id: 'tentang', label: 'Tentang kami' },
+  { id: 'cara-pesan', label: 'Cara pesan' },
 ]
 
-const services = [
-  { icon: Coffee, title: 'Diracik saat dipesan', detail: 'Kopi dan teman ngopi' },
-  { icon: Landmark, title: 'Transfer bank', detail: 'Bukti dicek oleh tim kafe' },
-  { icon: Store, title: 'Ambil di kafe', detail: 'Tunjukkan nota atau nomor HP' },
+const allCategories = [{ id: 'all', label: 'Semua' }, ...categories]
+
+const orderSteps = [
+  { title: 'Pilih menu', description: 'Masukkan pilihanmu ke keranjang, lalu isi nama dan nomor HP.' },
+  { title: 'Bayar via transfer', description: 'Transfer sesuai total pesanan dan unggah fotonya untuk diverifikasi.' },
+  { title: 'Ambil di kafe', description: 'Saat pesanan siap, tunjukkan nota atau sebutkan nomor HP pemesan.' },
 ]
 
-const steps = [
-  { icon: ShoppingBag, title: 'Pilih menu', description: 'Masukkan menu favorit ke keranjang, lalu isi nama dan nomor HP.' },
-  { icon: Landmark, title: 'Transfer pembayaran', description: 'Transfer sesuai total dan unggah bukti. Tim kafe akan mengeceknya.' },
-  { icon: ReceiptText, title: 'Ambil pesanan', description: 'Setelah status siap diambil, tunjukkan nota atau sebutkan nomor HP ke tim kami.' },
-]
+function Navigation({ count, onCart }) {
+  const [open, setOpen] = useState(false)
+  const [scroll, setScroll] = useState({ active: 'beranda', away: false })
 
-function Navigation({ cartCount, onCart }) {
-  const [expanded, setExpanded] = useState(false)
+  useEffect(() => {
+    let scheduled = 0
+    function update() {
+      scheduled = 0
+      const active = navigation.findLast(({ id }) => {
+        const section = document.getElementById(id)
+        return section && section.getBoundingClientRect().top <= 125
+      })?.id ?? 'beranda'
+      const away = window.scrollY > 12
+      setScroll((current) => current.active === active && current.away === away ? current : { active, away })
+    }
+    function onScroll() {
+      if (!scheduled) scheduled = window.requestAnimationFrame(update)
+    }
+    update()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      if (scheduled) window.cancelAnimationFrame(scheduled)
+    }
+  }, [])
+
+  const links = navigation.map(({ id, label }) => (
+    <a key={id} href={`#${id}`} aria-current={scroll.active === id ? 'location' : undefined} onClick={() => setOpen(false)}>
+      {label}
+    </a>
+  ))
 
   return (
-    <header className="site-header">
-      <div className="shell header-inner">
-        <Brand />
-        <nav id="site-navigation" aria-label="Navigasi utama" className={expanded ? 'site-nav is-open' : 'site-nav'}>
-          {navItems.map(({ href, label }) => (
-            <a key={href} href={href} onClick={() => setExpanded(false)}>{label}</a>
-          ))}
-        </nav>
-        <div className="header-actions">
-          <button type="button" className="cart-trigger" onClick={onCart} aria-label={`Keranjang, ${cartCount} item`}>
-            <ShoppingBag size={19} strokeWidth={1.8} />
-            <span className="cart-trigger-label">Keranjang</span>
-            <span className="cart-count" aria-hidden="true">{cartCount}</span>
-          </button>
-          <button type="button" className="icon-button mobile-menu" aria-expanded={expanded} aria-controls="site-navigation" aria-label={expanded ? 'Tutup navigasi' : 'Buka navigasi'} onClick={() => setExpanded(!expanded)}>
-            {expanded ? <X size={22} /> : <Menu size={22} />}
-          </button>
+    <>
+      <header className={`site-header store-header${scroll.away ? ' is-scrolled' : ''}`}>
+        <div className="shell header-inner">
+          <Brand />
+          <nav className="site-nav" aria-label="Navigasi utama">{links}</nav>
+          <div className="header-actions">
+            <button type="button" className="cart-trigger" onClick={onCart} aria-haspopup="dialog">
+              <ShoppingBag size={19} strokeWidth={1.7} aria-hidden="true" />
+              <span className="cart-trigger-label">Keranjang</span>
+              <span className="cart-count" key={count}>{count}<span className="visually-hidden"> item</span></span>
+            </button>
+            <button className="icon-button nav-trigger" type="button" aria-label="Buka navigasi" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+              <Menu size={23} strokeWidth={1.65} />
+            </button>
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+      {open && (
+        <Dialog title="Navigasi" drawer onClose={() => setOpen(false)} className="nav-drawer">
+          <nav className="dialog-body mobile-nav" aria-label="Navigasi utama">{links}</nav>
+        </Dialog>
+      )}
+    </>
   )
 }
 
 function Hero() {
   return (
-    <>
-      <section id="beranda" className="hero" aria-labelledby="hero-title">
-        <div className="hero-picture">
-          <img src="/images/coffee-hero.webp" alt="Segelas kopi susu di bawah cahaya hangat" fetchPriority="high" width="1200" height="1400" />
-        </div>
-        <div className="shell hero-inner">
-          <div className="hero-copy">
-            <p className="overline hero-overline"><span /> KEDAI KOPI & PASTRY</p>
-            <h1 id="hero-title">Kopi untuk<br />setiap <em>jeda.</em></h1>
-            <p className="hero-intro">Secangkir kopi, teman ngemil, dan waktu untuk bernapas. Pilih favoritmu, pesan online, lalu ambil di MWS Coffee.</p>
-            <div className="hero-actions">
-              <a className="button button-gold" href="#menu">Jelajahi menu <ArrowUpRight size={19} strokeWidth={1.8} /></a>
-              <a className="hero-link" href="#cara-pesan">Cara pesan <ArrowDown size={16} /></a>
-            </div>
-          </div>
-        </div>
-      </section>
-      <div className="service-band">
-        <div className="shell service-grid">
-          {services.map(({ icon: Icon, title, detail }) => (
-            <div className="service" key={title}>
-              <Icon size={24} strokeWidth={1.55} aria-hidden="true" />
-              <div><strong>{title}</strong><span>{detail}</span></div>
-            </div>
-          ))}
+    <section id="beranda" className="hero shell" aria-labelledby="hero-title">
+      <div className="hero-copy">
+        <p className="hero-kicker">Kedai kopi & pastry</p>
+        <h1 id="hero-title">
+          <span className="hero-line"><span>Kopi untuk</span></span>
+          <span className="hero-line"><span>setiap <em>jeda.</em></span></span>
+        </h1>
+        <p className="hero-intro">Dari kopi gula aren hingga pastry untuk teman ngopi. Pesan favoritmu dan ambil di MWS Coffee.</p>
+        <div className="hero-actions">
+          <a className="button button-primary" href="#menu">Jelajahi menu <ArrowUpRight size={19} strokeWidth={1.7} /></a>
+          <a className="text-link" href="#cara-pesan">Cara pesan <ArrowDown size={16} strokeWidth={1.8} /></a>
         </div>
       </div>
-    </>
+      <figure className="hero-picture">
+        <img src="/images/coffee-hero.webp" alt="Segelas kopi susu di meja kayu yang terkena cahaya matahari" fetchPriority="high" width="1308" height="2325" />
+      </figure>
+    </section>
   )
 }
 
-function ProductCard({ product, quantity, onAdd }) {
+function ProductCard({ product, quantity, onAdd, onChange, index }) {
   return (
-    <article className="product-card">
-      <div className={`product-image product-image-${product.image.split('/').length === 1 ? product.image : 'custom'}`}>
-        <img src={productPhoto(product)} alt={product.name} width="650" height="500" loading="lazy" onError={(event) => {
-          if (!event.currentTarget.src.endsWith('/coffee-hero.webp')) event.currentTarget.src = '/images/coffee-hero.webp'
-        }} />
+    <article className={`product-card${product.active ? '' : ' is-unavailable'}`} style={{ '--item-delay': `${Math.min(index, 6) * 28}ms` }}>
+      <div className={`product-image product-image-${product.image.includes(':') ? 'custom' : product.image}`}>
+        <ProductImage product={product} width="670" height="700" />
       </div>
-      <div className="product-body">
+      <div className="product-detail">
         <span className="product-category">{categoryLabel(product.category)}</span>
         <h3>{product.name}</h3>
         <p>{product.description}</p>
-        <div className="product-bottom">
-          <strong>{formatMoney(product.price)}</strong>
-          <button type="button" className="product-add" aria-label={`Tambah ${product.name}`} disabled={quantity >= MAX_QUANTITY} onClick={() => onAdd(product)}>
-            <Plus size={20} strokeWidth={1.8} />
+      </div>
+      <div className="product-actions">
+        <strong>{formatMoney(product.price)}</strong>
+        {!product.active ? <span className="unavailable-text">Tidak tersedia</span> : quantity > 0 ? (
+          <Quantity name={product.name} value={quantity} onChange={(delta) => delta > 0 ? onAdd(product) : onChange(product.id, delta)} />
+        ) : (
+          <button type="button" className="product-add" aria-label={`Tambah ${product.name}`} onClick={() => onAdd(product)}>
+            <span>Tambah</span><Plus size={18} strokeWidth={1.7} />
           </button>
-        </div>
+        )}
       </div>
     </article>
   )
 }
 
-function MenuSection({ products, onAdd, cart, catalogError }) {
+function MenuSection({ products, cart, catalogError, onAdd, onChange }) {
   const [category, setCategory] = useState('all')
-  const available = products?.filter((product) => product.active && (category === 'all' || product.category === category))
+  const visible = products?.filter((product) => category === 'all' || product.category === category)
+    .sort((a, b) => Number(b.active) - Number(a.active))
 
   return (
     <section id="menu" className="shell menu-section" aria-labelledby="menu-title">
-      <div className="section-top">
-        <div>
-          <p className="overline section-overline"><span /> MENU MWS COFFEE</p>
-          <h2 className="section-title" id="menu-title">Mau pesan apa?</h2>
-          <p className="section-intro">Dari kopi gula aren sampai pastry untuk teman ngopi.</p>
-        </div>
-        <div className="filters" role="group" aria-label="Kategori menu">
-          {[{ id: 'all', label: 'Semua' }, ...categories].map(({ id, label }) => (
-            <button type="button" key={id} aria-pressed={category === id} onClick={() => setCategory(id)}>{label}</button>
+      <div className="menu-heading">
+        <h2 id="menu-title" className="section-title">Menu kami</h2>
+        <div className="category-tabs" aria-label="Kategori menu" role="group">
+          {allCategories.map(({ id, label }) => (
+            <button key={id} type="button" aria-pressed={category === id} onClick={() => setCategory(id)}>{label}</button>
           ))}
         </div>
       </div>
-
-      {catalogError && <div className="notice notice-error" role="alert">Menu belum bisa dimuat. Periksa koneksi dan muat ulang halaman.</div>}
-      {!catalogError && !available && (
+      {catalogError && <p className="notice notice-error" role="alert">Gagal memuat menu. Muat ulang halaman untuk mencoba lagi.</p>}
+      {!catalogError && !visible && (
         <div className="product-grid" aria-label="Memuat menu" role="status">
-          {Array.from({ length: 4 }, (_, index) => <div className="skeleton" key={index} />)}
+          {[0, 1, 2, 3].map((index) => <div key={index} className="product-skeleton"><div className="skeleton" /><div className="skeleton" /></div>)}
         </div>
       )}
-      {!catalogError && available?.length === 0 && (
+      {visible?.length === 0 && !catalogError && (
         <div className="empty-panel menu-empty">
-          <span className="empty-icon"><Layers3 size={25} /></span>
           <h3>{category === 'all' ? 'Menu belum tersedia' : 'Kategori ini sedang kosong'}</h3>
-          {category !== 'all' && <button className="text-link" type="button" onClick={() => setCategory('all')}>Lihat semua menu <ArrowRight size={16} /></button>}
+          {category !== 'all' && <button type="button" className="text-link" onClick={() => setCategory('all')}>Lihat semua menu <ArrowRight size={16} /></button>}
         </div>
       )}
-      {available?.length > 0 && (
-        <div className="product-grid">
-          {available.map((product) => <ProductCard key={product.id} product={product} onAdd={onAdd} quantity={cart[product.id] ?? 0} />)}
+      {visible?.length > 0 && (
+        <div className="product-grid" key={category}>
+          {visible.map((product, index) => (
+            <ProductCard key={product.id} product={product} index={index} quantity={cart[product.id] ?? 0} onAdd={onAdd} onChange={onChange} />
+          ))}
         </div>
       )}
     </section>
@@ -157,18 +170,33 @@ function MenuSection({ products, onAdd, cart, catalogError }) {
 }
 
 function About() {
+  const ref = useRef(null)
+
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return undefined
+    const section = ref.current
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        section.classList.add('is-revealed')
+        observer.disconnect()
+      }
+    }, { threshold: 0.16 })
+    observer.observe(section)
+    return () => observer.disconnect()
+  }, [])
+
   return (
-    <section id="tentang" className="about-section" aria-labelledby="about-title">
+    <section ref={ref} id="tentang" className="about-section" aria-labelledby="about-title">
       <div className="shell about-grid">
         <figure className="about-picture">
-          <img src="/images/cafe-interior.webp" alt="Ilustrasi suasana kafe dengan bangku kayu dan tanaman" width="1100" height="950" loading="lazy" />
+          <img src="/images/cafe-interior.webp" alt="Interior kafe dengan bangku kayu dan cahaya dari jendela" width="1150" height="1666" loading="lazy" />
+          <figcaption>Foto ilustrasi suasana kafe</figcaption>
         </figure>
         <div className="about-copy">
-          <p className="overline section-overline"><span /> TENTANG MWS COFFEE</p>
-          <h2 className="section-title" id="about-title">Tempat untuk<br />menikmati <em>jeda.</em></h2>
-          <p>Di MWS Coffee, selalu ada alasan untuk mampir. Nikmati kopi, minuman non-kopi, dan pastry untuk menemani obrolan, kerja, atau waktu sendiri.</p>
-          <p>Kalau waktumu singkat, pesan dulu dari sini dan ambil di kafe saat sudah siap.</p>
-          <a className="text-link" href="#menu">Lihat menu kami <ArrowUpRight size={17} /></a>
+          <span className="about-kicker">Tentang MWS Coffee</span>
+          <h2 id="about-title" className="section-title">Ruang untuk menikmati jeda.</h2>
+          <p>Ada kopi untuk menemani obrolan, matcha untuk hari yang lebih tenang, dan pastry untuk dibagi.</p>
+          <a className="text-link" href="#menu">Lihat menu <ArrowUpRight size={18} /></a>
         </div>
       </div>
     </section>
@@ -178,12 +206,14 @@ function About() {
 function HowTo() {
   return (
     <section id="cara-pesan" className="shell how-section" aria-labelledby="how-title">
-      <p className="overline section-overline"><span /> CARA PESAN</p>
-      <h2 className="section-title" id="how-title">Pesan dulu, ambil di kafe.</h2>
-      <ol className="steps-grid">
-        {steps.map(({ icon: Icon, title, description }) => (
+      <div className="how-heading">
+        <h2 id="how-title">Cara pesan</h2>
+        <a className="text-link" href="#menu">Mulai dari menu <ArrowUpRight size={17} /></a>
+      </div>
+      <ol className="order-journey">
+        {orderSteps.map(({ title, description }, index) => (
           <li key={title}>
-            <span className="step-icon"><Icon size={24} strokeWidth={1.65} aria-hidden="true" /></span>
+            <span className="journey-step" aria-hidden="true">{index + 1}</span>
             <div><h3>{title}</h3><p>{description}</p></div>
           </li>
         ))}
@@ -199,107 +229,76 @@ function Footer({ lastOrder }) {
         <Brand light />
         <nav aria-label="Navigasi footer">
           <a href="#menu">Menu</a>
-          <a href="#tentang">Tentang kami</a>
           <a href="#cara-pesan">Cara pesan</a>
           {lastOrder && <Link to={`/nota/${lastOrder}`}>Nota terakhir</Link>}
         </nav>
-        <Link className="footer-admin" to="/admin">Masuk admin <ArrowUpRight size={15} /></Link>
+        <Link to="/admin" className="footer-admin">Masuk admin <ArrowUpRight size={15} /></Link>
       </div>
       <div className="shell footer-bottom">
         <span>© {new Date().getFullYear()} MWS Coffee</span>
-        <a className="back-top" href="#beranda">Kembali ke atas <ArrowUpRight size={14} /></a>
       </div>
     </footer>
   )
 }
 
 export default function Shop() {
+  const {
+    products, catalogError, transfer, cart, items, count, total, lastOrder, changeQuantity,
+  } = useOrdering()
   const navigate = useNavigate()
-  const [products, setProducts] = useState(null)
-  const [catalogError, setCatalogError] = useState(false)
-  const [transfer, setTransfer] = useState({ value: undefined, error: false })
-  const [cart, setCart] = useState(() => {
-    const previous = readLocal(cartKey, {})
-    return Object.fromEntries(Object.entries(previous)
-      .filter(([, quantity]) => Number.isInteger(quantity) && quantity >= 1 && quantity <= MAX_QUANTITY))
-  })
+  const location = useLocation()
   const [cartOpen, setCartOpen] = useState(false)
-  const [message, setMessage] = useState(null)
-  const [lastOrder] = useState(() => readLocal(lastOrderKey, null))
+  const [notice, setNotice] = useState(null)
 
   useEffect(() => {
     document.title = 'MWS Coffee | Kopi untuk setiap jeda'
-    const stopProducts = watchProducts((nextProducts) => {
-      setProducts(nextProducts)
-      const active = new Set(nextProducts.filter((product) => product.active).map(({ id }) => id))
-      setCart((current) => Object.keys(current).every((id) => active.has(id))
-        ? current
-        : Object.fromEntries(Object.entries(current).filter(([id]) => active.has(id))))
-    }, () => setCatalogError(true))
-    const stopTransfer = watchTransfer(
-      (value) => setTransfer({ value, error: false }),
-      () => setTransfer({ value: null, error: true }),
-    )
-    return () => { stopProducts(); stopTransfer() }
-  }, [])
-
-  useEffect(() => { writeLocal(cartKey, cart) }, [cart])
-  useEffect(() => {
-    if (!message) return undefined
-    const timeout = window.setTimeout(() => setMessage(null), 2700)
-    return () => window.clearTimeout(timeout)
-  }, [message])
-
-  const items = (products ?? [])
-    .filter((product) => product.active && cart[product.id] > 0)
-    .map((product) => ({ ...product, quantity: cart[product.id], unitPrice: product.price }))
-  const count = items.reduce((sum, item) => sum + item.quantity, 0)
-
-  function changeQuantity(id, delta) {
-    setCart((previous) => {
-      const next = { ...previous }
-      const quantity = Math.min(MAX_QUANTITY, (next[id] ?? 0) + delta)
-      if (quantity > 0) next[id] = quantity
-      else delete next[id]
-      return next
+    const frame = window.requestAnimationFrame(() => {
+      const target = location.hash && document.getElementById(location.hash.slice(1))
+      if (target) target.scrollIntoView()
+      else window.scrollTo({ top: 0, behavior: 'instant' })
     })
-  }
+    return () => window.cancelAnimationFrame(frame)
+  }, [location.hash])
+
+  useEffect(() => {
+    if (!notice) return undefined
+    const timer = window.setTimeout(() => setNotice(null), 2700)
+    return () => window.clearTimeout(timer)
+  }, [notice])
 
   function addProduct(product) {
-    if (!cart[product.id] && items.length >= MAX_LINES) {
-      setMessage({ text: `Maksimal ${MAX_LINES} jenis menu dalam satu pesanan.` })
-      return
-    }
-    changeQuantity(product.id, 1)
-    setMessage({ text: `${product.name} ditambahkan.` })
-  }
-
-  function complete(order) {
-    writeLocal(lastOrderKey, order.id)
-    setCart({})
-    writeLocal(cartKey, {})
-    setCartOpen(false)
-    navigate(`/nota/${order.id}`)
-    void downloadReceipt(order).catch(() => {
-      // The receipt page also offers a manual download.
-    })
+    const added = changeQuantity(product.id, 1)
+    setNotice(added
+      ? { text: `${product.name} ditambahkan.`, success: true }
+      : { text: `Maksimal ${MAX_LINES} jenis menu dalam satu pesanan.`, success: false })
   }
 
   return (
-    <>
+    <div className={count ? 'storefront has-cart' : 'storefront'}>
       <a className="skip-link" href="#menu">Langsung ke menu</a>
-      <Navigation cartCount={count} onCart={() => setCartOpen(true)} />
+      <Navigation count={count} onCart={() => setCartOpen(true)} />
       <main>
         <Hero />
-        <MenuSection products={products} onAdd={addProduct} cart={cart} catalogError={catalogError} />
+        <MenuSection products={products} cart={cart} onAdd={addProduct} onChange={changeQuantity} catalogError={catalogError} />
         <About />
         <HowTo />
       </main>
       <Footer lastOrder={lastOrder} />
-      <div className="toast-space" role="status" aria-live="polite">{message && <div className="toast">{message.text}</div>}</div>
-      {cartOpen && (
-        <Checkout items={items} onQuantity={changeQuantity} onClose={() => setCartOpen(false)} onComplete={complete} paymentConfig={transfer} catalogError={catalogError} />
+      <div className="toast-space" role="status" aria-live="polite">
+        {notice && <div className="toast">{notice.success && <Check size={17} />}{notice.text}</div>}
+      </div>
+      {count > 0 && (
+        <button type="button" className="mobile-cart-bar" onClick={() => setCartOpen(true)} aria-label={`Lihat keranjang, ${count} item`}>
+          <ShoppingBag size={20} /><span>Lihat keranjang <small>{count} item</small></span><strong>{formatMoney(total)}</strong>
+        </button>
       )}
-    </>
+      {cartOpen && (
+        <CartDrawer items={items} count={count} total={total} paymentConfig={transfer} catalogError={catalogError}
+          onQuantity={changeQuantity} onClose={() => setCartOpen(false)} onCheckout={() => {
+            setCartOpen(false)
+            navigate('/checkout')
+          }} />
+      )}
+    </div>
   )
 }

@@ -5,6 +5,16 @@
       "collectionGroup": "paymentProofs",
       "fieldPath": "image",
       "indexes": []
+    },
+    {
+      "collectionGroup": "productPhotos",
+      "fieldPath": "image",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "settings",
+      "fieldPath": "image",
+      "indexes": []
     }
   ]
 }

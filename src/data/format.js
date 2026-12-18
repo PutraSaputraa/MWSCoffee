@@ -30,6 +30,11 @@ export const formatMoney = (value) => rupiah.format(value)
 export const formatDate = (value) => dateTime.format(value?.toDate ? value.toDate() : new Date(value))
 export const orderCode = (id) => `MWS-${id.slice(-10).toUpperCase()}`
 
+export function sameTransfer(first, second) {
+  return Boolean(first && second && first.bank === second.bank && first.holder === second.holder
+    && first.accountNumber === second.accountNumber)
+}
+
 export function nationalPhone(value) {
   const digits = value.replace(/\D/g, '')
   return digits.startsWith('62') ? `0${digits.slice(2)}` : digits

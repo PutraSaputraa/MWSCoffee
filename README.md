@@ -25,13 +25,13 @@ Atur `VITE_FIREBASE_API_KEY` sebagai variabel build di Netlify. Kunci web ikut d
 ## Pengaturan admin
 
 1. Buka **Masuk admin** dari footer dan masuk dengan username `MWSCoffee` atau email akun admin. Untuk pengaturan kata sandi lewat email, isi email admin, klik **Atur kata sandi**, lalu ikuti tautan yang dikirim Firebase.
-2. Buka **Rekening transfer** dan simpan rekening yang akan menerima pembayaran. Checkout menunggu pengaturan ini sebelum menampilkan instruksi transfer.
-3. Buka **Menu** untuk menambah produk, mengubah nama, harga, foto, kategori, atau urutan tampil. Tekan **Nonaktifkan** saat produk habis. Produk akan hilang dari daftar pembeli dan tidak bisa dipesan selama dinonaktifkan.
+2. Buka **Rekening transfer** dan simpan rekening yang akan menerima pembayaran. Panel ini juga menerima unggahan QRIS statis yang opsional.
+3. Buka **Menu** untuk menambah produk, mengubah nama, harga, foto, kategori, atau urutan tampil. Tekan **Nonaktifkan** saat produk habis. Katalog menandainya sebagai **Tidak tersedia** dan tombol pesan dinonaktifkan.
 4. Buka **Pesanan**, lihat foto bukti, dan cocokkan nominal serta dana yang masuk. Setelah cocok, tekan **Dana sudah masuk**, lalu **Tandai siap diambil** ketika pesanan selesai. Cocokkan kode nota atau nomor HP sebelum menandai pesanan sudah diserahkan.
 
-Untuk rekening BSI Saputra yang disiapkan, checkout juga menampilkan **QR demo** berformat WebP yang membuka YouTube saat dipindai.
+QR demo tersedia sebagai referensi di pengaturan admin. Checkout menampilkan QRIS yang sudah lolos pemeriksaan format, diaktifkan oleh admin, dan masih terhubung dengan rekening aktif. Staf tetap mencocokkan bukti dengan dana yang masuk.
 
-Empat produk awal disediakan sebagai contoh. Admin dapat memilih foto bawaan atau menyimpan URL HTTPS foto per produk. Untuk menambah staf, buat akun Email/Password di Firebase Authentication dan tambahkan dokumen `admins/{uid}` di Firestore dengan field Boolean `allowed` bernilai `true`. Hanya operator proyek Firebase yang dapat memberikan akses admin.
+Empat produk awal disediakan sebagai contoh. Admin dapat mengunggah foto dari perangkat, memilih foto bawaan, atau menyimpan URL HTTPS. Untuk menambah staf, buat akun Email/Password di Firebase Authentication dan tambahkan dokumen `admins/{uid}` di Firestore dengan field Boolean `allowed` bernilai `true`. Hanya operator proyek Firebase yang dapat memberikan akses admin.
 
 ## Firebase
 
