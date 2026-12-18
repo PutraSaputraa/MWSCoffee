@@ -232,7 +232,6 @@ function Footer({ lastOrder }) {
           <a href="#cara-pesan">Cara pesan</a>
           {lastOrder && <Link to={`/nota/${lastOrder}`}>Nota terakhir</Link>}
         </nav>
-        <Link to="/admin" className="footer-admin">Masuk admin <ArrowUpRight size={15} /></Link>
       </div>
       <div className="shell footer-bottom">
         <span>© {new Date().getFullYear()} MWS Coffee</span>
