@@ -227,9 +227,11 @@ export default function AdminMenu() {
       {products?.length === 0 && (
         <div className="empty-panel">
           <Coffee size={27} strokeWidth={1.5} /><h3>Belum ada menu</h3>
-          <button type="button" className="button button-outline" onClick={() => mutate('samples', seedSampleProducts, 'Menu contoh ditambahkan.')} disabled={busy !== null}>
-            Tambahkan 4 menu contoh
-          </button>
+          {import.meta.env.DEV && import.meta.env.VITE_USE_EMULATORS === 'true' && (
+            <button type="button" className="button button-outline" onClick={() => mutate('samples', seedSampleProducts, 'Menu contoh ditambahkan.')} disabled={busy !== null}>
+              Tambahkan 4 menu contoh
+            </button>
+          )}
         </div>
       )}
       {products?.length > 0 && (

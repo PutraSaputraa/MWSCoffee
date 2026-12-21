@@ -1,11 +1,9 @@
-import { signInAnonymously } from 'firebase/auth'
 import {
   Bytes, collection, doc, getDocFromServer, limit, onSnapshot, orderBy, query,
-  runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch,
+  runTransaction, setDoc, updateDoc, writeBatch,
 } from 'firebase/firestore'
 import { adminConnection, shop } from './firebase.js'
 import { sampleProducts } from './catalog.js'
-import { matchesPickup, orderTotal } from './format.js'
 
 const asProduct = (snapshot) => ({ id: snapshot.id, ...snapshot.data() })
 const asOrder = (snapshot) => ({ id: snapshot.id, ...snapshot.data({ serverTimestamps: 'estimate' }) })
@@ -26,67 +24,19 @@ export function watchTransfer(onChange, onError, staff = false) {
   }, onError)
 }
 
-export function watchOrder(id, onChange, onError) {
-  return onSnapshot(doc(shop.db, 'orders', id), { includeMetadataChanges: true }, (snapshot) => {
-    if (!snapshot.metadata.hasPendingWrites && (snapshot.exists() || !snapshot.metadata.fromCache)) {
-      onChange(snapshot.exists() ? asOrder(snapshot) : null)
-    }
-  }, onError)
-}
-
-export function watchOrders(count, onChange, onError) {
+export function watchAdminOrder(id, onChange, onError) {
   const { db } = adminConnection()
-  const orders = query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(count))
-  return onSnapshot(orders, (snapshot) => onChange(snapshot.docs.map(asOrder)), onError)
+  return onSnapshot(doc(db, 'orders', id), (snapshot) => onChange(snapshot.exists() ? asOrder(snapshot) : null), onError)
 }
 
-export function watchOrdersToday(start, end, onChange, onError) {
+export function watchAdminActivity(onChange, onError) {
   const { db } = adminConnection()
-  const today = query(collection(db, 'orders'), where('createdAt', '>=', start), where('createdAt', '<', end))
-  return onSnapshot(today, (snapshot) => onChange(snapshot.docs.map((document) => document.data().status)), onError)
+  const latest = query(collection(db, 'orders'), orderBy('updatedAt', 'desc'), limit(1))
+  return onSnapshot(latest, onChange, onError)
 }
 
-let guestSignIn
-
-async function guestAccount() {
-  await shop.auth.authStateReady()
-  if (shop.auth.currentUser?.isAnonymous) return shop.auth.currentUser
-
-  guestSignIn ??= signInAnonymously(shop.auth)
-    .then(({ user }) => user)
-    .finally(() => { guestSignIn = null })
-  return guestSignIn
-}
-
-export function createOrderId() {
-  return doc(collection(shop.db, 'orders')).id
-}
-
-export async function submitOrder({ id, customerName, phone, items, transfer, proof }) {
-  const { uid: ownerUid } = await guestAccount()
-  const orderRef = doc(shop.db, 'orders', id)
-  const order = {
-    ownerUid, customerName, phone, items, transfer,
-    total: orderTotal(items), status: 'pending', rejectionReason: '',
-    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-  }
-
-  const batch = writeBatch(shop.db)
-  batch.set(orderRef, order)
-  batch.set(doc(shop.db, 'paymentProofs', id), {
-    ownerUid,
-    image: Bytes.fromUint8Array(new Uint8Array(await proof.arrayBuffer())),
-  })
-
-  try {
-    await batch.commit()
-    return { ...order, id, createdAt: new Date(), updatedAt: new Date() }
-  } catch (error) {
-    // A retry after a lost acknowledgement can recover the original order.
-    const existing = await getDocFromServer(orderRef).catch(() => null)
-    if (existing?.exists() && existing.data().ownerUid === ownerUid) return asOrder(existing)
-    throw error
-  }
+export function watchGuestSignal(uid, onChange, onError) {
+  return onSnapshot(doc(shop.db, 'guestSignals', uid), onChange, onError)
 }
 
 export async function verifyAdmin(user) {
@@ -101,22 +51,6 @@ export async function fetchProof(id) {
   const snapshot = await getDocFromServer(doc(db, 'paymentProofs', id))
   const bytes = snapshot.data()?.image.toUint8Array()
   return bytes ? new Blob([bytes], { type: 'image/jpeg' }) : null
-}
-
-export async function changeOrderStatus(order, status, { rejectionReason = '', pickup = '' } = {}) {
-  const { db } = adminConnection()
-  const ref = doc(db, 'orders', order.id)
-  await runTransaction(db, async (transaction) => {
-    const snapshot = await transaction.get(ref)
-    if (!snapshot.exists() || snapshot.data().status !== order.status) {
-      throw new Error('Status pesanan sudah berubah. Cek kembali sebelum melanjutkan.')
-    }
-    const current = asOrder(snapshot)
-    if (status === 'completed' && !matchesPickup(current, pickup)) {
-      throw new Error('Kode nota atau nomor HP tidak cocok.')
-    }
-    transaction.update(ref, { status, rejectionReason, updatedAt: serverTimestamp() })
-  })
 }
 
 export function updateTransfer(transfer) {

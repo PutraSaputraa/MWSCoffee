@@ -1,5 +1,14 @@
 {
-  "indexes": [],
+  "indexes": [
+    {
+      "collectionGroup": "orders",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "ownerUid", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
   "fieldOverrides": [
     {
       "collectionGroup": "paymentProofs",
@@ -14,6 +23,16 @@
     {
       "collectionGroup": "settings",
       "fieldPath": "image",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "orders",
+      "fieldPath": "accessHash",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "orders",
+      "fieldPath": "timeline",
       "indexes": []
     }
   ]

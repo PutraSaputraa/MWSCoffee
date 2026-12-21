@@ -3,11 +3,12 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, FileImage, LockKeyhole, ShoppingBag, Upload, X } from 'lucide-react'
 import CopyButton from '../components/CopyButton.jsx'
 import { useOrdering } from '../components/OrderingLayout.jsx'
-import PageHeader from '../components/PageHeader.jsx'
 import ProductImage from '../components/ProductImage.jsx'
+import { recoverAttempt, sendGuestOrder } from '../data/api.js'
 import { formatMoney, nationalPhone, orderTotal, sameTransfer, validPhone } from '../data/format.js'
+import { cartSignature, markCheckout, saveCheckoutStage } from '../data/localShop.js'
 import { prepareProof } from '../data/proof.js'
-import { createOrderId, submitOrder, watchPaymentQr } from '../data/store.js'
+import { watchPaymentQr } from '../data/store.js'
 import { useBlobUrl } from '../data/useBlobUrl.js'
 
 function checkoutLines(items) {
@@ -15,7 +16,7 @@ function checkoutLines(items) {
     .sort((first, second) => first.productId.localeCompare(second.productId))
 }
 
-function OrderSummary({ lines, items, total, button }) {
+function OrderSummary({ lines, items, total }) {
   return (
     <aside className="order-summary flow-panel" aria-labelledby="summary-title">
       <h2 id="summary-title">Ringkasan pesanan</h2>
@@ -32,23 +33,13 @@ function OrderSummary({ lines, items, total, button }) {
         })}
       </ul>
       <div className="total-line"><span>Total transfer</span><strong>{formatMoney(total)}</strong></div>
-      <div className="checkout-desktop-action">{button}</div>
       <p className="summary-note"><ShoppingBag size={16} /> Diambil di MWS Coffee</p>
     </aside>
   )
 }
 
-function PaymentDetails({ transfer, qr, total, changed }) {
-  const url = useBlobUrl(changed ? null : qr?.image)
-  if (changed) {
-    return (
-      <section className="flow-panel payment-panel" aria-labelledby="payment-title">
-        <h2 id="payment-title">Pembayaran</h2>
-        <p className="notice" role="alert">Menu atau instruksi pembayaran berubah. Jika sudah membayar, tunjukkan bukti ke staf kafe. Jika belum, buka kembali keranjang untuk memperbarui pesanan.</p>
-        <Link className="text-link" to="/#menu"><ArrowLeft size={16} /> Periksa keranjang</Link>
-      </section>
-    )
-  }
+function PaymentDetails({ transfer, qr, total }) {
+  const url = useBlobUrl(qr?.image)
   return (
     <section className="flow-panel payment-panel" aria-labelledby="payment-title">
       <h2 id="payment-title">Pembayaran</h2>
@@ -141,43 +132,94 @@ function ProofUpload({ file, preparing, busy, onSelect, onRemove, error, inputRe
   )
 }
 
+const stages = ['Informasi pelanggan', 'Review pesanan', 'Pembayaran', 'Konfirmasi']
+const actionLabels = ['Tinjau pesanan', 'Lanjut ke pembayaran', 'Tinjau sebelum kirim', 'Kirim pesanan']
+
+function CheckoutSteps({ step }) {
+  return (
+    <ol className="checkout-steps" aria-label="Tahapan checkout">
+      {stages.map((label, index) => (
+        <li key={label} aria-current={index === step ? 'step' : undefined} className={index < step ? 'done' : undefined}>
+          <span aria-hidden="true">{index + 1}</span>{label}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function Review({ items, name, phone, note, final, filename }) {
+  return (
+    <section className="flow-panel checkout-review" aria-labelledby="checkout-review-title">
+      <h2 id="checkout-review-title">{final ? 'Konfirmasi pesanan' : 'Tinjau pesanan'}</h2>
+      <dl className="order-data">
+        <div><dt>Nama pemesan</dt><dd>{name}</dd></div>
+        <div><dt>Nomor HP</dt><dd>{phone}</dd></div>
+        {note.trim() && <div className="checkout-note-review"><dt>Catatan</dt><dd>{note.trim()}</dd></div>}
+      </dl>
+      <ul className="receipt-items">
+        {items.map((line) => (
+          <li key={line.productId}><span>{line.quantity} × {line.name}</span><strong>{formatMoney(line.unitPrice * line.quantity)}</strong></li>
+        ))}
+      </ul>
+      {final && <div className="confirm-proof"><FileImage size={19} aria-hidden="true" /><div><strong>Bukti transfer siap dikirim</strong><span>{filename}</span></div></div>}
+      <div className="total-line"><span>Total pembayaran</span><strong>{formatMoney(orderTotal(items))}</strong></div>
+      <p className="summary-note"><ShoppingBag size={16} aria-hidden="true" /> Ambil pesanan di MWS Coffee setelah statusnya siap.</p>
+    </section>
+  )
+}
+
 export default function Checkout() {
-  const { products, items, transfer: settings, catalogError, completeOrder } = useOrdering()
+  const { products, available: items, items: allItems, missing, cart, draft, transfer: settings, catalogError, completeOrder } = useOrdering()
   const [configuredQr, setConfiguredQr] = useState(undefined)
   const [payment, setPayment] = useState(null)
+  const [step, setStep] = useState(0)
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
+  const [note, setNote] = useState('')
   const [file, setFile] = useState(null)
   const [errors, setErrors] = useState({})
   const [preparing, setPreparing] = useState(false)
   const [busy, setBusy] = useState(false)
-  const orderId = useRef(null)
+  const [progress, setProgress] = useState(null)
+  const [recovering, setRecovering] = useState(Boolean(draft?.sending))
+  const originalDraft = useRef(draft)
   const submitLock = useRef(false)
   const fileVersion = useRef(0)
-  const titleRef = useRef(null)
+  const stageRef = useRef(null)
   const fileRef = useRef(null)
   const contactName = useRef(null)
   const contactPhone = useRef(null)
   const formMessage = useRef(null)
 
   const availableQr = configuredQr?.enabled && sameTransfer(configuredQr.transfer, settings.value) ? configuredQr : null
-  const loading = !catalogError && (!products || settings.value === undefined || configuredQr === undefined)
+  const loading = recovering || (!catalogError && (!products || settings.value === undefined || configuredQr === undefined))
+  const blocked = Boolean(missing.length || allItems.length !== items.length)
 
   useEffect(() => {
-    document.title = 'Pembayaran | MWS Coffee'
-    window.scrollTo(0, 0)
-    titleRef.current?.focus({ preventScroll: true })
+    document.title = 'Checkout | MWS Coffee'
     const stop = watchPaymentQr(setConfiguredQr, () => setConfiguredQr(null))
     return () => { fileVersion.current += 1; stop() }
   }, [])
 
   useEffect(() => {
-    if (!payment && items.length && settings.value && configuredQr !== undefined) {
-      setPayment({ items: checkoutLines(items), transfer: settings.value, qr: availableQr })
-    }
-  }, [payment, items, settings.value, configuredQr, availableQr])
+    if (submitLock.current || !originalDraft.current?.sending) return undefined
+    let live = true
+    const { attempt, signature } = originalDraft.current
+    recoverAttempt(attempt).then((order) => {
+      if (live && order) completeOrder(order, attempt, signature)
+    }).catch(() => {}).finally(() => {
+      if (live) setRecovering(false)
+    })
+    return () => { live = false }
+  }, [completeOrder])
 
-  const termsChanged = payment && (!sameTransfer(payment.transfer, settings.value)
+  useEffect(() => {
+    if (!payment && !blocked && !recovering && items.length && settings.value && configuredQr !== undefined) {
+      setPayment({ items: checkoutLines(items), transfer: settings.value, qr: availableQr, signature: cartSignature(cart) })
+    }
+  }, [payment, blocked, recovering, cart, items, settings.value, configuredQr, availableQr])
+
+  const termsChanged = payment && (blocked || !sameTransfer(payment.transfer, settings.value)
     || payment.qr?.revision !== availableQr?.revision
     || JSON.stringify(payment.items) !== JSON.stringify(checkoutLines(items)))
   const total = orderTotal(payment?.items ?? [])
@@ -205,37 +247,58 @@ export default function Checkout() {
     setFile(null)
   }
 
-  async function send(event) {
+  function goTo(index) {
+    setStep(index)
+    setErrors({})
+    if (payment) saveCheckoutStage(payment.signature, index)
+    requestAnimationFrame(() => {
+      stageRef.current?.focus({ preventScroll: true })
+      stageRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
+    })
+  }
+
+  async function next(event) {
     event.preventDefault()
     if (submitLock.current || !payment || termsChanged || catalogError || preparing) return
     const normalized = nationalPhone(phone)
-    const invalid = {}
-    if (!navigator.onLine) invalid.submit = 'Sambungkan perangkat ke internet sebelum mengirim pesanan.'
-    if (name.trim().length < 2) invalid.name = 'Masukkan nama pemesan minimal dua karakter.'
-    if (!validPhone(normalized)) invalid.phone = 'Masukkan nomor HP Indonesia, diawali 08 atau +62.'
-    if (!file) invalid.proof = 'Unggah bukti transfer untuk melanjutkan.'
-    setErrors(invalid)
-    if (Object.keys(invalid).length) {
-      if (invalid.name) contactName.current?.focus()
-      else if (invalid.phone) contactPhone.current?.focus()
-      else if (invalid.proof) fileRef.current?.parentElement.querySelector('.upload-drop')?.focus()
-      else formMessage.current?.scrollIntoView({ block: 'nearest' })
+    if (step === 0) {
+      const invalid = {}
+      if (name.trim().length < 2) invalid.name = 'Masukkan nama pemesan minimal dua karakter.'
+      if (!validPhone(normalized)) invalid.phone = 'Masukkan nomor HP Indonesia, diawali 08 atau +62.'
+      if (invalid.name || invalid.phone) {
+        setErrors(invalid)
+        if (invalid.name) contactName.current?.focus()
+        else contactPhone.current?.focus()
+        return
+      }
+    }
+    if (step === 2 && !file) {
+      setErrors({ proof: 'Unggah bukti transfer untuk melanjutkan.' })
+      fileRef.current?.parentElement.querySelector('.upload-drop')?.focus()
+      return
+    }
+    if (step < 3) {
+      goTo(step + 1)
+      return
+    }
+    if (!navigator.onLine) {
+      setErrors({ submit: 'Sambungkan perangkat ke internet sebelum mengirim pesanan.' })
       return
     }
 
     submitLock.current = true
     setBusy(true)
+    setProgress(null)
+    setErrors({})
     try {
-      orderId.current ??= createOrderId()
-      const order = await submitOrder({
-        id: orderId.current, customerName: name.trim(), phone: normalized, items: payment.items,
-        transfer: payment.transfer, proof: file.image,
-      })
-      completeOrder(order)
+      const attempt = await markCheckout(payment.signature)
+      const order = await sendGuestOrder({
+        attempt, customerName: name.trim(), phone: normalized, note: note.trim(), items: payment.items,
+        transfer: payment.transfer, qrRevision: payment.qr?.revision ?? null, proof: file.image,
+      }, setProgress)
+      completeOrder(order, attempt, payment.signature)
     } catch (problem) {
-      setErrors({ submit: problem.code === 'permission-denied'
-        ? 'Menu, harga, atau pembayaran mungkin baru berubah. Periksa kembali sebelum mengirim.'
-        : 'Pesanan belum berhasil dikirim. Periksa koneksi dan coba lagi.' })
+      setErrors({ submit: typeof problem.status === 'number' ? problem.message : 'Pesanan belum berhasil dikirim. Periksa koneksi dan coba lagi.' })
       formMessage.current?.scrollIntoView({ block: 'nearest' })
     } finally {
       submitLock.current = false
@@ -243,57 +306,77 @@ export default function Checkout() {
     }
   }
 
-  const submit = (
-    <button type="submit" className="button button-primary full" disabled={busy || preparing || Boolean(termsChanged) || catalogError}>
-      {busy ? 'Mengirim bukti dan pesanan…' : 'Kirim pesanan'} {!busy && <ArrowRight size={18} />}
-    </button>
-  )
-
   return (
-    <>
-      <PageHeader to="/#menu" label="Kembali ke menu" />
-      <main className="shell checkout-page">
-        <header className="flow-heading"><h1 ref={titleRef} tabIndex={-1}>Pembayaran</h1></header>
-        {!payment && loading && <div className="flow-loading" role="status" aria-label="Memuat pembayaran"><div className="skeleton" /><div className="skeleton" /></div>}
-        {!payment && !loading && (
-          <div className="empty-panel flow-empty">
-            <ShoppingBag size={28} strokeWidth={1.4} />
-            <h2>{catalogError || settings.error ? 'Pembayaran belum bisa dimuat' : !items.length ? 'Keranjang kosong' : 'Rekening pembayaran belum tersedia'}</h2>
-            <p>{catalogError || settings.error ? 'Periksa koneksi atau coba lagi beberapa saat.' : !items.length ? 'Pilih menu sebelum melanjutkan pembayaran.' : 'Coba kembali setelah kafe mengatur rekening transfer.'}</p>
-            <Link className="button button-outline" to="/#menu"><ArrowLeft size={17} /> Kembali ke menu</Link>
-          </div>
-        )}
-        {payment && (
-          <form className="checkout-grid" noValidate onSubmit={send} aria-busy={busy}>
-            <section className="flow-panel contact-panel" aria-labelledby="customer-title">
-              <h2 id="customer-title">Informasi pemesan</h2>
-              <div className="field-row">
-                <div className="field">
-                  <label htmlFor="contact-name">Nama pemesan</label>
-                  <input id="contact-name" ref={contactName} value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" placeholder="Nama lengkap" maxLength={80} required disabled={busy} aria-invalid={Boolean(nameError)} aria-describedby={nameError ? 'name-error' : undefined} />
-                  {nameError && <small id="name-error" className="field-error" role="alert">{errors.name}</small>}
-                </div>
-                <div className="field">
-                  <label htmlFor="contact-phone">Nomor HP</label>
-                  <input id="contact-phone" ref={contactPhone} value={phone} onChange={(event) => setPhone(event.target.value)} type="tel" autoComplete="tel" placeholder="08xxxxxxxxxx" maxLength={25} required disabled={busy} aria-invalid={Boolean(phoneError)} aria-describedby={phoneError ? 'phone-error' : 'phone-help'} />
-                  {phoneError ? <small id="phone-error" className="field-error" role="alert">{errors.phone}</small> : <small id="phone-help">Dipakai untuk mengambil pesanan di kafe.</small>}
-                </div>
+    <div className="shell checkout-page guest-checkout">
+      <header className="customer-page-heading">
+        <Link className="text-link" to="/cart"><ArrowLeft size={16} /> Keranjang</Link>
+        <h1>Checkout</h1>
+        {step === 0 && !recovering && originalDraft.current?.stage > 0 && originalDraft.current.signature === payment?.signature
+          && <p>Keranjang sebelumnya dipulihkan. Isi kembali informasi pemesan dan bukti transfer jika diperlukan.</p>}
+      </header>
+      {!payment && loading && <div className="flow-loading" role="status" aria-label={recovering ? 'Memeriksa pesanan sebelumnya' : 'Memuat pembayaran'}><div className="skeleton" /><div className="skeleton" /></div>}
+      {!payment && !loading && (
+        <div className="empty-panel flow-empty">
+          <ShoppingBag size={28} strokeWidth={1.4} />
+          <h2>{catalogError || settings.error ? 'Pembayaran belum bisa dimuat' : blocked ? 'Keranjang perlu diperbarui' : !items.length ? 'Keranjang kosong' : 'Rekening pembayaran belum tersedia'}</h2>
+          <p>{blocked ? 'Hapus item yang tidak tersedia dari keranjang.' : items.length ? 'Periksa kembali atau coba beberapa saat lagi.' : 'Pilih menu sebelum melanjutkan pembayaran.'}</p>
+          <Link className="button button-outline" to={blocked || items.length ? '/cart' : '/menu'}>Kembali ke {blocked || items.length ? 'keranjang' : 'menu'}</Link>
+        </div>
+      )}
+      {payment && (
+        <>
+          <CheckoutSteps step={step} />
+          <form className="checkout-stage-grid" noValidate onSubmit={next} aria-busy={busy}>
+            <div className="checkout-stage" ref={stageRef} tabIndex={-1} role="group" aria-label={stages[step]}>
+              {(termsChanged || catalogError) && <div className="notice" role="alert">
+                <p>Menu atau instruksi pembayaran berubah. Periksa keranjang. Jika sudah membayar, tunjukkan bukti ke staf kafe.</p>
+                <Link to="/cart" className="text-link">Periksa keranjang <ArrowRight size={16} /></Link>
+              </div>}
+              {step === 0 && (
+                <section className="flow-panel contact-panel" aria-labelledby="customer-title">
+                  <h2 id="customer-title">Informasi pemesan</h2>
+                  <div className="field-row">
+                    <div className="field">
+                      <label htmlFor="contact-name">Nama pemesan</label>
+                      <input id="contact-name" ref={contactName} value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" placeholder="Nama lengkap" maxLength={80} required aria-invalid={Boolean(nameError)} aria-describedby={nameError ? 'name-error' : undefined} />
+                      {nameError && <small id="name-error" className="field-error" role="alert">{errors.name}</small>}
+                    </div>
+                    <div className="field">
+                      <label htmlFor="contact-phone">Nomor HP</label>
+                      <input id="contact-phone" ref={contactPhone} value={phone} onChange={(event) => setPhone(event.target.value)} type="tel" autoComplete="tel" placeholder="08xxxxxxxxxx" maxLength={25} required aria-invalid={Boolean(phoneError)} aria-describedby={phoneError ? 'phone-error' : 'phone-help'} />
+                      {phoneError ? <small id="phone-error" className="field-error" role="alert">{errors.phone}</small> : <small id="phone-help">Dipakai saat mengambil pesanan.</small>}
+                    </div>
+                  </div>
+                  <label className="field guest-note">Catatan untuk kafe (opsional)
+                    <textarea value={note} maxLength={240} rows={2} onChange={(event) => setNote(event.target.value)} placeholder="Contoh, tanpa sedotan" />
+                  </label>
+                </section>
+              )}
+              {(step === 1 || step === 3) && <Review items={payment.items} name={name} phone={nationalPhone(phone)} note={note} final={step === 3} filename={file?.name} />}
+              {step === 2 && !termsChanged && !catalogError && (
+                <>
+                  <PaymentDetails transfer={payment.transfer} qr={payment.qr} total={total} />
+                  <ProofUpload file={file} preparing={preparing} busy={busy} onSelect={selectFile} onRemove={clearFile} error={errors.proof} inputRef={fileRef} />
+                </>
+              )}
+              <div ref={formMessage} className="stage-feedback">
+                {errors.submit && <p className="notice notice-error" role="alert">{errors.submit}</p>}
+                {busy && <div className="upload-progress" role="status">
+                  <progress aria-label="Mengirim bukti pembayaran" max={100} value={progress ?? undefined} />
+                  <span>{progress === 100 ? 'Menunggu konfirmasi server…' : 'Mengirim bukti dan pesanan…'}</span>
+                </div>}
               </div>
-            </section>
-            <OrderSummary lines={payment.items} items={items} total={total} button={submit} />
-            <PaymentDetails transfer={payment.transfer} qr={payment.qr} total={total} changed={termsChanged} />
-            <ProofUpload file={file} preparing={preparing} busy={busy} onSelect={selectFile} onRemove={clearFile} error={errors.proof} inputRef={fileRef} />
-            <div className="checkout-feedback" ref={formMessage}>
-              {errors.submit && <p className="notice notice-error" role="alert">{errors.submit}</p>}
-              {busy && <div className="upload-progress" role="status"><progress aria-label="Mengirim bukti dan pesanan" /><span>Mengirim bukti dan pesanan…</span></div>}
+              <div className="checkout-stage-actions">
+                {step > 0 && <button type="button" className="button button-outline" onClick={() => goTo(step - 1)} disabled={busy}><ArrowLeft size={17} /> Kembali</button>}
+                <button type="submit" className="button button-primary" disabled={busy || preparing || Boolean(termsChanged) || catalogError}>
+                  {busy ? 'Mengirim…' : actionLabels[step]} {!busy && <ArrowRight size={18} />}
+                </button>
+              </div>
             </div>
-            <div className="checkout-mobile-action">
-              <div className="total-line"><span>Total transfer</span><strong>{formatMoney(total)}</strong></div>
-              {submit}
-            </div>
+            <OrderSummary lines={payment.items} items={items} total={total} />
           </form>
-        )}
-      </main>
-    </>
+        </>
+      )}
+    </div>
   )
 }

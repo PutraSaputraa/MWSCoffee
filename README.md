@@ -1,6 +1,6 @@
 # MWS Coffee
 
-Website profil dan pemesanan kafe. Pengunjung memilih menu, mengisi nama serta nomor HP, transfer ke rekening kafe, lalu mengunggah foto bukti. Setelah pesanan tersimpan, nota muncul di layar dan dapat diunduh sebagai PDF.
+Website profil dan pemesanan kafe. Pengunjung memilih menu, mengisi nama serta nomor HP, transfer ke rekening kafe, lalu mengunggah bukti tanpa perlu login. Halaman **Pesanan Saya** menampilkan status dan nota PDF dari sesi tamu pemesan.
 
 ## Jalankan secara lokal
 
@@ -11,16 +11,18 @@ Salin `.env.example` ke `.env.local` dan isi `VITE_FIREBASE_API_KEY` dengan kunc
     npm ci
     npm run dev
 
-Vite menampilkan alamat situs lokal. Panel admin ada di rute /admin. Aplikasi memakai proyek Firebase **mwscoffee-8271f** secara bawaan.
+Vite menampilkan alamat situs lokal. Panel admin dapat dibuka langsung di `/admin`. Gunakan Firebase Emulator untuk mencoba transaksi lokal. Build statis dapat diperiksa dengan Vite preview.
 
     npm run build
     npm run preview
 
 ## Deploy di Netlify
 
-Hubungkan repo GitHub MWSCoffee ke Netlify dan pilih branch `main`. File `netlify.toml` sudah mengatur perintah build, folder `dist`, dan rute React untuk halaman admin serta nota.
+Hubungkan repo GitHub MWSCoffee ke Netlify dan pilih branch `main`. File `netlify.toml` mengatur build React dan bundling fungsi pada `netlify/functions`.
 
 Atur `VITE_FIREBASE_API_KEY` sebagai variabel build di Netlify. Kunci web ikut dikirim ke browser, sehingga batas penggunaan kunci dikelola di Google Cloud dan akses data diatur oleh Firestore Rules.
+
+Functions menyiapkan kunci sesi tamu di penyimpanan privat Netlify Blobs saat sesi valid pertama dibuat. Simpan penyimpanan `mwscoffee-runtime` selama pesanan lama masih perlu diakses. Terbitkan aturan dan indeks Firestore sebelum mengarahkan trafik ke versi baru.
 
 ## Pengaturan admin
 
@@ -31,12 +33,16 @@ Atur `VITE_FIREBASE_API_KEY` sebagai variabel build di Netlify. Kunci web ikut d
 
 QR demo tersedia sebagai referensi di pengaturan admin. Checkout menampilkan QRIS yang sudah lolos pemeriksaan format, diaktifkan oleh admin, dan masih terhubung dengan rekening aktif. Staf tetap mencocokkan bukti dengan dana yang masuk.
 
-Empat produk awal disediakan sebagai contoh. Admin dapat mengunggah foto dari perangkat, memilih foto bawaan, atau menyimpan URL HTTPS. Untuk menambah staf, buat akun Email/Password di Firebase Authentication dan tambahkan dokumen `admins/{uid}` di Firestore dengan field Boolean `allowed` bernilai `true`. Hanya operator proyek Firebase yang dapat memberikan akses admin.
+Admin dapat mengunggah foto dari perangkat, memilih foto bawaan, atau menyimpan URL HTTPS. Untuk menambah staf, buat akun Email/Password di Firebase Authentication dan tambahkan dokumen `admins/{uid}` di Firestore dengan field Boolean `allowed` bernilai `true`. Hanya operator proyek Firebase yang dapat memberikan akses admin.
+
+Dashboard menghitung laporan di server dengan waktu Asia/Jakarta. Pendapatan bersih berasal dari pesanan terverifikasi yang masuk dalam periode penciptaan pesanan. Pesanan batal, pending, dan ditolak dikecualikan, dan refund dikurangi jika datanya tersedia. Staf memeriksa bukti dan mengelola pembatalan dari detail pesanan.
 
 ## Firebase
 
 - Authentication memakai Anonymous untuk sesi pembeli serta Email/Password untuk admin.
-- Firestore Rules memvalidasi status dan total berdasarkan harga produk aktif. Data pesanan hanya dapat dibaca oleh pemilik sesi atau admin. Foto bukti hanya dapat dibaca admin dan disimpan dalam dokumen terpisah sebagai gambar JPEG terkompresi.
+- Netlify Functions memakai token Firebase pemilik sesi atau admin, lalu memvalidasi akses melalui Firestore Rules. Pengunjung mendapat cookie HttpOnly dan SameSite, dengan atribut Secure pada HTTPS.
+- Local Storage menyimpan keranjang, draf checkout non-sensitif, referensi pesanan, dan preferensi. Data status diambil dari Firestore, dengan sinyal perubahan real-time untuk memuat ulang data. Pemulihan di perangkat lain memerlukan verifikasi nomor HP melalui layanan OTP.
+- Checkout memvalidasi harga dan menyimpan pesanan serta bukti dalam satu commit yang idempoten. Foto bukti hanya dapat dibaca admin. Pesanan lama dan rute `/nota/:id` tetap didukung.
 - Saat mengubah aturan atau indeks, tinjau perubahan sebelum menerbitkannya ke proyek.
 
       npx firebase-tools@latest deploy --only "firestore:rules,firestore:indexes" --project mwscoffee-8271f
@@ -49,6 +55,8 @@ Di terminal PowerShell kedua jalankan Vite dengan mode emulator. Buat akun admin
 
     $env:VITE_USE_EMULATORS = 'true'
     npm run dev
+
+Atur `MWS_GUEST_SECRET` di `.env.local` jika ingin mempertahankan akses pesanan emulator setelah Vite dimulai ulang. Gunakan 32 byte acak dalam format 64 karakter heksadesimal.
 
 ## Ganti foto dan logo
 

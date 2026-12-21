@@ -44,7 +44,8 @@ service cloud.firestore {
     function lineAmount(item) {
       let product = get(/databases/$(database)/documents/products/$(item.productId)).data;
       let count = item.quantity;
-      return item.size() == 4 && product.active == true && item.name == product.name
+      return (item.size() == 4 || (item.size() == 5 && item.category == product.category))
+        && product.active == true && item.name == product.name
         && item.unitPrice is int && item.unitPrice == product.price
         && count is int && count >= 1 && count <= 20
         ? product.price * count
@@ -66,8 +67,7 @@ service cloud.firestore {
     }
 
     function validOrder(id, order) {
-      return order.size() == 10
-        && id.matches('[A-Za-z0-9]{20}')
+      return id.matches('[A-Za-z0-9]{20}')
         && order.ownerUid == request.auth.uid
         && boundedString(order.customerName, 2, 80)
         && order.phone is string && order.phone.matches('08[1-9][0-9]{7,10}')
@@ -78,6 +78,15 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/paymentProofs/$(id)).data.ownerUid == request.auth.uid;
     }
 
+    function validOrderSchema(order) {
+      return order.size() == 10 || (order.size() == 16
+        && order.version == 2
+        && order.note is string && order.note.size() <= 240
+        && order.paymentStatus == 'pending' && order.cancelReason == ''
+        && order.accessHash is string && order.accessHash.matches('[a-f0-9]{64}')
+        && order.timeline is map && order.timeline.keys().hasOnly(['pending']) && order.timeline.pending == request.time);
+    }
+
     function validProof(id, proof) {
       let order = getAfter(/databases/$(database)/documents/orders/$(id)).data;
       return proof.size() == 2
@@ -86,7 +95,7 @@ service cloud.firestore {
         && proof.image is bytes && proof.image.size() > 0 && proof.image.size() <= 550000;
     }
 
-    function validStatusChange(before, after) {
+    function validLegacyStatusChange(before, after) {
       return after.diff(before).affectedKeys().hasOnly(['status', 'rejectionReason', 'updatedAt'])
         && after.updatedAt == request.time
         && ((before.status == 'pending' && after.status in ['preparing', 'rejected'])
@@ -95,6 +104,28 @@ service cloud.firestore {
         && (after.status == 'rejected'
           ? boundedString(after.rejectionReason, 2, 200)
           : after.rejectionReason == '');
+    }
+
+    function validStatusChange(before, after) {
+      return after.diff(before).affectedKeys().hasOnly(['status', 'paymentStatus', 'rejectionReason', 'cancelReason', 'updatedAt', 'timeline'])
+        && after.updatedAt == request.time
+        && after.timeline.diff(before.get('timeline', {})).affectedKeys().hasOnly([after.status])
+        && after.timeline[after.status] == request.time
+        && ((before.status == 'pending' && after.status in ['preparing', 'rejected', 'cancelled'])
+          || (before.status == 'preparing' && after.status in ['ready', 'cancelled'])
+          || (before.status == 'ready' && after.status in ['completed', 'cancelled']))
+        && (after.status in ['preparing', 'ready', 'completed']
+          ? after.paymentStatus == 'verified'
+          : after.paymentStatus == after.status)
+        && (after.status == 'rejected' ? boundedString(after.rejectionReason, 2, 200) : after.rejectionReason == '')
+        && (after.status == 'cancelled' ? boundedString(after.cancelReason, 2, 200) : after.cancelReason == '');
+    }
+
+    function validGuestSignal(uid, signal) {
+      let order = getAfter(/databases/$(database)/documents/orders/$(signal.orderId)).data;
+      return signal.size() == 2 && signal.updatedAt == request.time
+        && signal.orderId.matches('[A-Za-z0-9]{20}')
+        && order.ownerUid == uid && order.updatedAt == request.time;
     }
 
     match /products/{id} {
@@ -140,10 +171,17 @@ service cloud.firestore {
     }
 
     match /orders/{id} {
-      allow create: if isGuest() && validOrder(id, request.resource.data);
+      allow create: if isGuest() && validOrderSchema(request.resource.data) && validOrder(id, request.resource.data);
       allow get: if (request.auth != null && resource.data.ownerUid == request.auth.uid) || isAdmin();
-      allow list: if isAdmin();
-      allow update: if isAdmin() && validStatusChange(resource.data, request.resource.data);
+      allow list: if (isGuest() && resource.data.ownerUid == request.auth.uid) || isAdmin();
+      allow update: if isAdmin() && ((resource.data.get('version', 1) == 1 && validLegacyStatusChange(resource.data, request.resource.data))
+        || validStatusChange(resource.data, request.resource.data));
+    }
+
+    match /guestSignals/{uid} {
+      allow get: if isGuest() && request.auth.uid == uid;
+      allow create, update: if ((isGuest() && request.auth.uid == uid) || isAdmin())
+        && validGuestSignal(uid, request.resource.data);
     }
 
     match /paymentProofs/{id} {

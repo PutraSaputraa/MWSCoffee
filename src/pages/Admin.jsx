@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from 'firebase/auth'
+import { Outlet } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
 import AdminLayout from '../components/AdminLayout.jsx'
-import AdminMenu from '../components/AdminMenu.jsx'
-import AdminOrders from '../components/AdminOrders.jsx'
-import AdminTransfer from '../components/AdminTransfer.jsx'
 import Brand from '../components/Brand.jsx'
 import PageHeader from '../components/PageHeader.jsx'
 import { adminConnection } from '../data/firebase.js'
@@ -103,7 +101,6 @@ function Login({ auth }) {
 export default function Admin() {
   const { auth } = adminConnection()
   const [session, setSession] = useState({ state: 'loading', user: null })
-  const [section, setSection] = useState('orders')
 
   useEffect(() => {
     document.title = 'Admin | MWS Coffee'
@@ -130,11 +127,7 @@ export default function Admin() {
 
   if (session.state === 'admin') {
     return (
-      <AdminLayout section={section} onNavigate={setSection} user={session.user} onSignOut={() => signOut(auth)}>
-        {section === 'orders' && <AdminOrders />}
-        {section === 'menu' && <AdminMenu />}
-        {section === 'bank' && <AdminTransfer />}
-      </AdminLayout>
+      <AdminLayout user={session.user} onSignOut={() => signOut(auth)}><Outlet /></AdminLayout>
     )
   }
 
