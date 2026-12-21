@@ -132,7 +132,7 @@ function ProofUpload({ file, preparing, busy, onSelect, onRemove, error, inputRe
   )
 }
 
-const stages = ['Informasi pelanggan', 'Review pesanan', 'Pembayaran', 'Konfirmasi']
+const stages = ['Data pemesan', 'Tinjau pesanan', 'Pembayaran', 'Konfirmasi']
 const actionLabels = ['Tinjau pesanan', 'Lanjut ke pembayaran', 'Tinjau sebelum kirim', 'Kirim pesanan']
 
 function CheckoutSteps({ step }) {
@@ -347,7 +347,7 @@ export default function Checkout() {
                       {phoneError ? <small id="phone-error" className="field-error" role="alert">{errors.phone}</small> : <small id="phone-help">Dipakai saat mengambil pesanan.</small>}
                     </div>
                   </div>
-                  <label className="field guest-note">Catatan untuk kafe (opsional)
+                  <label className="field guest-note">Catatan (opsional)
                     <textarea value={note} maxLength={240} rows={2} onChange={(event) => setNote(event.target.value)} placeholder="Contoh, tanpa sedotan" />
                   </label>
                 </section>

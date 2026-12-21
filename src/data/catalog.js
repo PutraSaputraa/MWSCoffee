@@ -15,7 +15,7 @@ export const sampleProducts = [
   {
     id: 'kopi-susu-mws',
     name: 'Kopi Susu MWS',
-    description: 'Espresso, susu segar, dan manis lembut gula aren.',
+    description: 'Espresso, susu segar, dan gula aren.',
     category: 'coffee',
     price: 24000,
     image: 'kopi-susu',
@@ -25,7 +25,7 @@ export const sampleProducts = [
   {
     id: 'iced-americano',
     name: 'Iced Americano',
-    description: 'Espresso dan air dingin. Ringan, bersih, menyegarkan.',
+    description: 'Espresso dan air, disajikan dingin.',
     category: 'coffee',
     price: 22000,
     image: 'americano',
@@ -35,7 +35,7 @@ export const sampleProducts = [
   {
     id: 'matcha-latte',
     name: 'Matcha Latte',
-    description: 'Matcha yang lembut berpadu dengan susu segar.',
+    description: 'Matcha dengan susu segar.',
     category: 'non-coffee',
     price: 28000,
     image: 'matcha',
@@ -45,7 +45,7 @@ export const sampleProducts = [
   {
     id: 'butter-croissant',
     name: 'Butter Croissant',
-    description: 'Renyah di luar, berlapis lembut, dan wangi mentega.',
+    description: 'Pastry mentega berlapis, renyah di luar.',
     category: 'pastry',
     price: 18000,
     image: 'croissant',

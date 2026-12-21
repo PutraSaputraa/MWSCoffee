@@ -236,7 +236,8 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--green); 
 .quantity button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 4px; color: inherit; background: transparent; }
 .quantity button:hover:not(:disabled) { background: var(--subtle); }
 .quantity button:disabled { opacity: .45; }
-.quantity-value { min-width: 20px; text-align: center; font-size: .82rem; font-weight: 850; font-variant-numeric: tabular-nums; animation: quantity-in var(--fast) var(--ease); }
+.quantity-value { min-width: 20px; text-align: center; font-size: .82rem; font-weight: 850; font-variant-numeric: tabular-nums; }
+.quantity-number { display: inline-block; animation: quantity-in var(--fast) var(--ease); }
 @keyframes quantity-in { from { transform: translateY(3px); opacity: .5; } }
 .total-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: .9rem; font-weight: 650; }
 .total-line strong { color: var(--green); font-size: 1.12rem; font-weight: 850; white-space: nowrap; font-variant-numeric: tabular-nums; }

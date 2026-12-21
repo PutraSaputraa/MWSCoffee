@@ -152,7 +152,9 @@ export default function OrderingLayout() {
       </main>
       <CustomerFooter />
       <div className={pathname === '/menu' && count ? 'toast-space menu-toast' : 'toast-space'} role="status">
-        {notice && <div className="toast">{notice.success && <Check size={17} />}{notice.text}</div>}
+        {notice && (pathname === '/' || pathname === '/menu') && (
+          <div className="toast">{notice.success && <Check size={17} />}{notice.text}</div>
+        )}
       </div>
     </div>
   )
